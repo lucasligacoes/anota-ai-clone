@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Painel — Lanche do Zé</title>
+<script src="data.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; background: #f1f5f9; color: #1e293b; }
+  button { font-family: inherit; cursor: pointer; }
+  input, select, textarea { font-family: inherit; }
+  .login { max-width: 380px; margin: 80px auto; background: #fff; border-radius: 16px; padding: 28px; box-shadow: 0 4px 20px rgba(0,0,0,.1); text-align: center; }
+  .login h1 { font-size: 22px; }
+  .login p { color: #64748b; font-size: 13.5px; margin: 8px 0 18px; line-height: 1.5; }
+  .field { width: 100%; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 12px; font-size: 15px; margin-top: 8px; }
+  .btn { border: none; border-radius: 10px; padding: 11px 16px; font-size: 14px; font-weight: 700; }
+  .btn-red { background: #e63946; color: #fff; }
+  .btn-green { background: #16a34a; color: #fff; }
+  .btn-outline { background: #fff; border: 1.5px solid #e2e8f0; color: #334155; }
+  .btn-block { width: 100%; padding: 13px; font-size: 15px; }
+  .btn-sm { padding: 7px 11px; font-size: 12.5px; border-radius: 8px; }
+  /* layout */
+  .topbar { background: #111827; color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 30; }
+  .topbar b { font-size: 17px; }
+  .topbar .sub { font-size: 12px; opacity: .7; }
+  .topbar .spacer { flex: 1; }
+  .topbar a { color: #fff; font-size: 13px; font-weight: 600; background: rgba(255,255,255,.12); padding: 8px 12px; border-radius: 8px; text-decoration: none; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 12px 14px 0; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; border: 1.5px solid #e2e8f0; background: #fff; border-radius: 10px; padding: 9px 15px; font-size: 13.5px; font-weight: 700; color: #475569; }
+  .tab.active { background: #e63946; border-color: #e63946; color: #fff; }
+  .wrap { padding: 14px; max-width: 1200px; margin: 0 auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .card { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  .card .lbl { font-size: 12px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+  .card .val { font-size: 24px; font-weight: 800; margin-top: 4px; }
+  .card .sub2 { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+  h2.sec { font-size: 18px; margin: 20px 0 10px; }
+  /* kanban */
+  .kanban { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; }
+  .col { flex: none; width: 270px; background: #e2e8f0; border-radius: 12px; padding: 10px; }
+  .col h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .4px; color: #475569; margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .col h3 span { background: #fff; border-radius: 10px; padding: 1px 8px; }
+  .ocard { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
+  .ocard .o-top { display: flex; justify-content: space-between; font-weight: 800; font-size: 14px; }
+  .ocard .o-sub { font-size: 12px; color: #64748b; margin-top: 3px; line-height: 1.5; }
+  .ocard .o-total { font-size: 14px; font-weight: 800; color: #166534; margin-top: 6px; }
+  .ocard .o-btns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+  .tag-delivery { background: #dbeafe; color: #1e40af; }
+  .tag-pickup { background: #fef3c7; color: #92400e; }
+  /* tabelas */
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.06); font-size: 13.5px; }
+  th, td { padding: 11px 12px; text-align: left; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+  th { background: #f8fafc; font-size: 12px; text-transform: uppercase; color: #64748b; }
+  .thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; }
+  .switch { position: relative; display: inline-block; width: 42px; height: 24px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: #cbd5e1; border-radius: 24px; transition: .2s; }
+  .slider:before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + .slider { background: #16a34a; }
+  .switch input:checked + .slider:before { transform: translateX(18px); }
+  /* modal */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 60; display: none; align-items: center; justify-content: center; padding: 16px; }
+  .overlay.show { display: flex; }
+  .modal { background: #fff; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; border-radius: 16px; padding: 20px; }
+  .modal h2 { font-size: 18px; margin-bottom: 10px; }
+  label.lbl { font-size: 13px; font-weight: 700; color: #475569; display: block; margin-top: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hours-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 13.5px; }
+  .hours-row b { width: 70px; }
+  .hours-row input { width: 90px; }
+  .mesa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+  .mesa { background: #fff; border-radius: 12px; padding: 16px; text-align: center; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.06); border: 2px solid transparent; }
+  .mesa.ocupada { border-color: #f59e0b; background: #fffbeb; }
+  .mesa b { font-size: 15px; display: block; }
+  .mesa span { font-size: 12px; color: #64748b; }
+  .note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 12px; font-size: 13px; color: #78350f; line-height: 1.5; margin-top: 12px; }
+  .empty { text-align: center; color: #94a3b8; padding: 26px 10px; font-size: 14px; }
+  @media print { body * { visibility: hidden; } #printArea, #printArea * { visibility: visible; } #printArea { position: absolute; top: 0; left: 0; width: 100%; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="overlay" id="ovModal"><div class="modal" id="modalBox"></div></div>
+<div id="printArea" style="display:none"></div>
+<script>
+var DB = AnitaClone.load();
+var view = 'dashboard';
+var loggedIn = sessionStorage.getItem('anotaAdmin') === '1';
+function $(s) { return document.querySelector(s); }
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function money(v) { return AnitaClone.brl(v); }
+function openModal(html) { $('#modalBox').innerHTML = html; $('#ovModal').classList.add('show'); }
+function closeModal() { $('#ovModal').classList.remove('show'); }
+function reload() { DB = AnitaClone.load(); render(); }
+function statusLabel(s) {
+  return { novo: 'Novo', preparo: 'Em preparo', pronto: 'Pronto', caminho: 'A caminho', entregue: 'Entregue', cancelado: 'Cancelado' }[s] || s;
+}
+function nextStatus(s) { return { novo: 'preparo', preparo: 'pronto', pronto: 'caminho', caminho: 'entregue' }[s] || null; }
+
+/* ---------- LOGIN ---------- */
+function render() {
+  if (!loggedIn) {
+    $('#app').innerHTML = '<div class="login"><h1>🍔 Painel do Lanche do Zé</h1><p>Área do restaurante — pedidos, cardápio, cupons e configurações.<br><b>Demonstração:</b> usuário <b>admin</b> · senha <b>1234</b></p>'
+      + '<input class="field" id="loginUser" placeholder="Usuário" value="admin">'
+      + '<input class="field" id="loginPass" type="password" placeholder="Senha" value="1234">'
+      + '<div id="loginErr" style="color:#b91c1c;font-size:13px;margin-top:8px"></div>'
+      + '<button class="btn btn-red btn-block" style="margin-top:14px" onclick="doLogin()">Entrar no painel</button>'
+      + '<p style="margin-top:14px"><a href="index.html" style="color:#e63946;font-weight:700">← Voltar ao cardápio do cliente</a></p></div>';
+    return;
+  }
+  var tabs = [['dashboard', '📊 Dashboard'], ['pedidos', '🧾 Pedidos'], ['cardapio', '🍔 Cardápio'], ['cupons', '🎟️ Cupons'], ['mesas', '🪑 Mesas'], ['clientes', '👥 Clientes'], ['config', '⚙️ Configurações']];
+  var html = '<div class="topbar"><b>🍔 Lanche do Zé</b><span class="sub">Painel do restaurante</span><span class="spacer"></span>'
+    + '<span style="font-size:13px">Pedidos de hoje: <b id="todayCount"></b></span>'
+    + '<a href="index.html" target="_blank">Ver cardápio</a><a href="#" onclick="doLogout();return false">Sair</a></div>';
+  html += '<div class="tabs">' + tabs.map(function (t) { return '<button class="tab ' + (view === t[0] ? 'active' : '') + '" onclick="go(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('') + '</div>';
+  html += '<div class="wrap" id="viewBox"></div>';
+  $('#app').innerHTML = html;
+  renderView();
+  var today = DB.orders.filter(function (o) { return new Date(o.createdAt).toDateString() === new Date().toDateString(); }).length;
+  var tc = $('#todayCount'); if (tc) tc.textContent = today;
+}
+function go(v) { view = v; render(); }
+function doLogin() {
+  var u = $('#loginUser').value.trim(), p = $('#loginPass').value;
+  if (u === 'admin' && p === '1234') { sessionStorage.setItem('anotaAdmin', '1'); loggedIn = true; render(); }
+  else $('#loginErr').textContent = 'Usuário ou senha incorretos. Demonstração: admin / 1234.';
+}
+function doLogout() { sessionStorage.removeItem('anotaAdmin'); loggedIn = false; render(); }
+
+function renderView() {
+  var box = $('#viewBox'); if (!box) return;
+  if (view === 'dashboard') return renderDashboard(box);
+  if (view === 'pedidos') return renderOrders(box);
+  if (view === 'cardapio') return renderMenu(box);
+  if (view === 'cupons') return renderCoupons(box);
+  if (view === 'mesas') return renderTables(box);
+  if (view === 'clientes') return renderCustomers(box);
+  if (view === 'config') return renderConfig(box);
+}
+
+/* ---------- DASHBOARD ---------- */
+function renderDashboard(box) {
+  var today = new Date().toDateString();
+  var todays = DB.orders.filter(function (o) { return new Date(o.createdAt).toDateString() === today && o.status !== 'cancelado'; });
+  var rev = todays.reduce(function (s, o) { return s + o.total; }, 0);
+  var ticket = todays.length ? rev / todays.length : 0;
+  var open = DB.orders.filter(function (o) { return ['novo', 'preparo', 'pronto', 'caminho'].indexOf(o.status) >= 0; }).length;
+  var days = {};
+  DB.orders.forEach(function (o) { if (o.status === 'cancelado') return; var d = new Date(o.createdAt).toLocaleDateString('pt-BR'); days[d] = (days[d] || 0) + o.total; });
+  var dayRows = Object.keys(days).slice(-7).map(function (d) { return '<tr><td>' + d + '</td><td>' + money(days[d]) + '</td></tr>'; }).join('');
+  box.innerHTML = '<div class="cards">'
+    + '<div class="card"><div class="lbl">Pedidos hoje</div><div class="val">' + todays.length + '</div><div class="sub2">' + open + ' em aberto agora</div></div>'
+    + '<div class="card"><div class="lbl">Faturamento hoje</div><div class="val">' + money(rev) + '</div><div class="sub2">Sem comissão — tudo é da loja</div></div>'
+    + '<div class="card"><div class="lbl">Ticket médio</div><div class="val">' + money(ticket) + '</div><div class="sub2">por pedido hoje</div></div>'
+    + '<div class="card"><div class="lbl">Itens no cardápio</div><div class="val">' + DB.items.length + '</div><div class="sub2">' + DB.categories.length + ' categorias</div></div></div>'
+    + '<h2 class="sec">Últimos pedidos</h2>'
+    + (DB.orders.length ? '<table><tr><th>#</th><th>Cliente</th><th>Itens</th><th>Total</th><th>Status</th></tr>' + DB.orders.slice(0, 8).map(function (o) {
+        return '<tr><td><b>#' + o.number + '</b></td><td>' + esc(o.customer.name) + '</td><td>' + o.items.map(function (i) { return i.qty + 'x ' + esc(i.name); }).join(', ') + '</td><td>' + money(o.total) + '</td><td>' + statusLabel(o.status) + '</td></tr>';
+      }).join('') + '</table>' : '<div class="empty">Nenhum pedido ainda. Faça um pedido de teste no cardápio do cliente.</div>')
+    + '<h2 class="sec">Vendas por dia (últimos 7 dias)</h2>'
+    + (dayRows ? '<table><tr><th>Dia</th><th>Faturamento</th></tr>' + dayRows + '</table>' : '<div class="empty">Sem vendas registradas ainda.</div>')
+    + '<div class="note">💡 <b>Dica:</b> faça um pedido de teste no <a href="index.html" target="_blank" style="color:#e63946;font-weight:700">cardápio do cliente</a> — ele aparece aqui no painel na hora, na coluna "Novo".</div>';
+}
+
+/* ---------- PEDIDOS (kanban) ---------- */
+function renderOrders(box) {
+  var cols = [['novo', '🆕 Novos'], ['preparo', '👨‍🍳 Em preparo'], ['pronto', '✅ Prontos'], ['caminho', '🛵 A caminho'], ['entregue', '📦 Entregues'], ['cancelado', '❌ Cancelados']];
+  var html = '<div class="kanban">';
+  cols.forEach(function (c) {
+    var list = DB.orders.filter(function (o) { return o.status === c[0]; });
+    html += '<div class="col"><h3>' + c[1] + ' <span>' + list.length + '</span></h3>';
+    if (!list.length) html += '<div class="empty">Nenhum</div>';
+    list.forEach(function (o) {
+      html += '<div class="ocard" onclick="orderDetail(\'' + o.id + '\')"><div class="o-top"><span>#' + o.number + '</span><span class="tag ' + (o.type === 'delivery' ? 'tag-delivery' : 'tag-pickup') + '">' + (o.type === 'delivery' ? '🛵 Entrega' : '🏃 Retirada') + '</span></div>'
+        + '<div class="o-sub">' + esc(o.customer.name) + ' · ' + esc(o.customer.phone) + '<br>' + o.items.map(function (i) { return i.qty + 'x ' + esc(i.name); }).join(', ')
+        + (o.address ? '<br>📍 ' + esc(o.address.rua) + ', ' + esc(o.address.num) + ' — ' + esc(o.address.bairro) : '')
+        + '<br>💳 ' + ({ pix: 'Pix', cardOnline: 'Cartão online', cardDelivery: 'Cartão na entrega', cashDelivery: 'Dinheiro' }[o.payment] || o.payment)
+        + (o.scheduled ? '<br>📅 Agendado: ' + esc(o.scheduled.replace('T', ' ')) : '')
+        + '</div><div class="o-total">' + money(o.total) + '</div><div class="o-btns" onclick="event.stopPropagation()">';
+      var nx = nextStatus(o.status);
+      if (nx) html += '<button class="btn btn-green btn-sm" onclick="setStatus(\'' + o.id + '\',\'' + nx + '\')">→ ' + statusLabel(nx) + '</button>';
+      if (o.status !== 'cancelado' && o.status !== 'entregue') html += '<button class="btn btn-outline btn-sm" onclick="setStatus(\'' + o.id + '\',\'cancelado\')">Cancelar</button>';
+      html += '</div></div>';
+    });
+    html += '</div>';
+  });
+  html += '</div>';
+  box.innerHTML = html;
+}
+function setStatus(id, st) {
+  DB = AnitaClone.load();
+  var o = DB.orders.find(function (x) { return x.id === id; });
+  if (!o) return;
+  o.status = st; o.history.push({ status: st, at: new Date().toISOString() });
+  AnitaClone.save(DB); reload();
+}
+function orderDetail(id) {
+  DB = AnitaClone.load();
+  var o = DB.orders.find(function (x) { return x.id === id; });
+  if (!o) return;
+  var html = '<h2>Pedido #' + o.number + ' — ' + statusLabel(o.status) + '</h2>'
+    + '<p style="font-size:13.5px;color:#64748b;line-height:1.6">' + new Date(o.createdAt).toLocaleString('pt-BR') + '<br><b>' + esc(o.customer.name) + '</b> · ' + esc(o.customer.phone) + '<br>'
+    + (o.type === 'delivery' ? '🛵 Entrega' : '🏃 Retirada') + (o.address ? ' · ' + esc(o.address.rua) + ', ' + esc(o.address.num) + (o.address.comp ? ' — ' + esc(o.address.comp) : '') + ' — ' + esc(o.address.bairro) + (o.address.ref ? ' (' + esc(o.address.ref) + ')' : '') : '')
+    + '<br>💳 ' + ({ pix: 'Pix online', cardOnline: 'Cartão online', cardDelivery: 'Cartão na entrega', cashDelivery: 'Dinheiro na entrega' }[o.payment] || o.payment)
+    + (o.changeFor ? ' · Troco para ' + esc(o.changeFor) : '')
+    + (o.scheduled ? '<br>📅 Agendado: ' + esc(o.scheduled.replace('T', ' ')) : '')
+    + (o.obs ? '<br>📝 Obs.: ' + esc(o.obs) : '') + '</p>'
+    + '<table style="margin-top:12px"><tr><th>Item</th><th>Qtd</th><th>Valor</th></tr>'
+    + o.items.map(function (i) {
+        return '<tr><td>' + esc(i.name) + (i.addons && i.addons.length ? '<br><small style="color:#64748b">+ ' + i.addons.map(function (a) { return esc(a.name); }).join(', ') + '</small>' : '') + (i.obs ? '<br><small style="color:#64748b">Obs.: ' + esc(i.obs) + '</small>' : '') + '</td><td>' + i.qty + '</td><td>' + money(i.price * i.qty) + '</td></tr>';
+      }).join('')
+    + '<tr><td><b>Subtotal</b></td><td></td><td>' + money(o.subtotal) + '</td></tr>'
+    + (o.discount > 0 ? '<tr><td>Desconto</td><td></td><td>− ' + money(o.discount) + '</td></tr>' : '')
+    + '<tr><td>Taxa de entrega</td><td></td><td>' + money(o.deliveryFee) + '</td></tr>'
+    + '<tr><td><b>Total</b></td><td></td><td><b>' + money(o.total) + '</b></td></tr></table>'
+    + '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">';
+  var nx = nextStatus(o.status);
+  if (nx) html += '<button class="btn btn-green" onclick="closeModal();setStatus(\'' + o.id + '\',\'' + nx + '\')">→ ' + statusLabel(nx) + '</button>';
+  if (o.status !== 'cancelado' && o.status !== 'entregue') html += '<button class="btn btn-outline" onclick="closeModal();setStatus(\'' + o.id + '\',\'cancelado\')">Cancelar pedido</button>';
+  html += '<button class="btn btn-outline" onclick="printOrder(\'' + o.id + '\')">🖨️ Imprimir</button>';
+  html += '<button class="btn btn-outline" onclick="closeModal()">Fechar</button></div>';
+  openModal(html);
+}
+function printOrder(id) {
+  DB = AnitaClone.load();
+  var o = DB.orders.find(function (x) { return x.id === id; });
+  if (!o) return;
+  $('#printArea').innerHTML = '<div style="padding:20px;font-family:monospace"><h2>Lanche do Zé — Pedido #' + o.number + '</h2><p>' + new Date(o.createdAt).toLocaleString('pt-BR') + '<br>' + esc(o.customer.name) + ' · ' + esc(o.customer.phone) + '<br>' + (o.type === 'delivery' ? 'ENTREGA' : 'RETIRADA') + (o.address ? ' · ' + esc(o.address.rua) + ', ' + esc(o.address.num) + ' — ' + esc(o.address.bairro) : '') + '</p><hr>' + o.items.map(function (i) { return '<p>' + i.qty + 'x ' + esc(i.name) + ' — ' + money(i.price * i.qty) + '</p>'; }).join('') + '<hr><p><b>Total: ' + money(o.total) + '</b></p></div>';
+  $('#printArea').style.display = 'block';
+  window.print();
+  $('#printArea').style.display = 'none';
+}
+
+/* ---------- CARDÁPIO ---------- */
+function renderMenu(box) {
+  var html = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn btn-red" onclick="itemForm()">+ Novo item</button><button class="btn btn-outline" onclick="catForm()">+ Nova categoria</button></div>';
+  DB.categories.forEach(function (c) {
+    var items = DB.items.filter(function (i) { return i.cat === c.id; });
+    html += '<h2 class="sec">' + esc(c.name) + ' (' + items.length + ')</h2>';
+    if (!items.length) { html += '<div class="empty">Nenhum item nesta categoria.</div>'; return; }
+    html += '<table><tr><th></th><th>Item</th><th>Preço</th><th>Disponível</th><th>Ações</th></tr>';
+    items.forEach(function (it) {
+      html += '<tr><td><img class="thumb" src="' + it.img + '" onerror="this.style.display=\'none\'"></td><td><b>' + esc(it.name) + '</b><br><small style="color:#64748b">' + esc(it.desc) + '</small></td><td><b>' + money(it.price) + '</b></td>'
+        + '<td><label class="switch"><input type="checkbox" ' + (it.available ? 'checked' : '') + ' onchange="toggleAvail(\'' + it.id + '\',this.checked)"><span class="slider"></span></label></td>'
+        + '<td><button class="btn btn-outline btn-sm" onclick="itemForm(\'' + it.id + '\')">Editar</button> <button class="btn btn-outline btn-sm" onclick="delItem(\'' + it.id + '\')">Excluir</button></td></tr>';
+    });
+    html += '</table>';
+  });
+  box.innerHTML = html;
+}
+function toggleAvail(id, on) { DB = AnitaClone.load(); var it = DB.items.find(function (x) { return x.id === id; }); if (it) { it.available = on; AnitaClone.save(DB); } }
+function delItem(id) { if (!confirm('Excluir este item do cardápio?')) return; DB = AnitaClone.load(); DB.items = DB.items.filter(function (x) { return x.id !== id; }); AnitaClone.save(DB); reload(); }
+function itemForm(id) {
+  DB = AnitaClone.load();
+  var it = id ? DB.items.find(function (x) { return x.id === id; }) : { name: '', desc: '', price: 20, cat: DB.categories[0].id, img: 'img/x-burger.webp', available: true, badges: [] };
+  if (!it) return;
+  var html = '<h2>' + (id ? 'Editar item' : 'Novo item') + '</h2>'
+    + '<label class="lbl">Nome</label><input class="field" id="fiName" value="' + esc(it.name) + '">'
+    + '<label class="lbl">Descrição</label><textarea class="field" id="fiDesc">' + esc(it.desc) + '</textarea>'
+    + '<label class="lbl">Preço (R$)</label><input class="field" id="fiPrice" type="number" step="0.01" min="0" value="' + it.price + '">'
+    + '<label class="lbl">Categoria</label><select class="field" id="fiCat">' + DB.categories.map(function (c) { return '<option value="' + c.id + '"' + (c.id === it.cat ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>'
+    + '<label class="lbl">Foto</label><select class="field" id="fiImg">' + ['img/x-burger.webp', 'img/x-frango.webp', 'img/x-tudo.webp', 'img/cachorro-quente.webp', 'img/pizza-calabresa.webp', 'img/pizza-marguerita.webp', 'img/pizza-portuguesa.webp', 'img/batata-frita.webp', 'img/batata-cheddar-bacon.webp', 'img/nuggets.webp', 'img/refrigerante.webp', 'img/guarana.webp', 'img/suco-natural.webp', 'img/milkshake.webp', 'img/pudim.webp', 'img/acai-300ml.webp', 'img/acai.webp'].map(function (p) { return '<option value="' + p + '"' + (p === it.img ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select>'
+    + '<label class="lbl">Selo (opcional)</label><input class="field" id="fiBadge" placeholder="Ex.: Mais pedido, Vegetariana" value="' + esc((it.badges || []).join(', ')) + '">'
+    + '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-red" style="flex:1" onclick="saveItem(\'' + (id || '') + '\')">Salvar</button><button class="btn btn-outline" onclick="closeModal()">Cancelar</button></div>';
+  openModal(html);
+}
+function saveItem(id) {
+  DB = AnitaClone.load();
+  var name = $('#fiName').value.trim(), desc = $('#fiDesc').value.trim(), price = parseFloat($('#fiPrice').value) || 0;
+  if (!name || price <= 0) { alert('Informe nome e preço válido.'); return; }
+  var badges = $('#fiBadge').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  if (id) {
+    var it = DB.items.find(function (x) { return x.id === id; });
+    it.name = name; it.desc = desc; it.price = price; it.cat = $('#fiCat').value; it.img = $('#fiImg').value; it.badges = badges;
+  } else {
+    DB.items.push({ id: 'item-' + Date.now(), cat: $('#fiCat').value, name: name, desc: desc, price: price, img: $('#fiImg').value, available: true, badges: badges });
+  }
+  AnitaClone.save(DB); closeModal(); reload();
+}
+function catForm() {
+  openModal('<h2>Nova categoria</h2><label class="lbl">Nome da categoria</label><input class="field" id="fcName" placeholder="Ex.: Combos"><div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-red" style="flex:1" onclick="saveCat()">Criar</button><button class="btn btn-outline" onclick="closeModal()">Cancelar</button></div>');
+}
+function saveCat() {
+  var name = $('#fcName').value.trim(); if (!name) return;
+  DB = AnitaClone.load();
+  DB.categories.push({ id: 'cat-' + Date.now(), name: name });
+  AnitaClone.save(DB); closeModal(); reload();
+}
+
+/* ---------- CUPONS ---------- */
+function renderCoupons(box) {
+  var html = '<button class="btn btn-red" onclick="couponForm()">+ Novo cupom</button>';
+  html += '<table style="margin-top:12px"><tr><th>Código</th><th>Desconto</th><th>Mínimo</th><th>Validade</th><th>Ativo</th><th>Ações</th></tr>';
+  DB.coupons.forEach(function (c) {
+    html += '<tr><td><b>' + esc(c.code) + '</b><br><small style="color:#64748b">' + esc(c.desc || '') + '</small></td><td>' + (c.type === 'percent' ? c.value + '% OFF' : money(c.value) + ' OFF') + '</td><td>' + money(c.min) + '</td><td>' + esc(c.expires || '—') + '</td>'
+      + '<td><label class="switch"><input type="checkbox" ' + (c.active ? 'checked' : '') + ' onchange="toggleCoupon(\'' + esc(c.code) + '\',this.checked)"><span class="slider"></span></label></td>'
+      + '<td><button class="btn btn-outline btn-sm" onclick="delCoupon(\'' + esc(c.code) + '\')">Excluir</button></td></tr>';
+  });
+  html += '</table><div class="note">💡 Os cupons aparecem na sacola do cliente. O cupom BEMVINDO10 (10% OFF acima de R$ 30) já vem pronto no cardápio.</div>';
+  box.innerHTML = html;
+}
+function toggleCoupon(code, on) { DB = AnitaClone.load(); var c = DB.coupons.find(function (x) { return x.code === code; }); if (c) { c.active = on; AnitaClone.save(DB); } }
+function delCoupon(code) { if (!confirm('Excluir o cupom ' + code + '?')) return; DB = AnitaClone.load(); DB.coupons = DB.coupons.filter(function (x) { return x.code !== code; }); AnitaClone.save(DB); reload(); }
+function couponForm() {
+  openModal('<h2>Novo cupom</h2>'
+    + '<label class="lbl">Código</label><input class="field" id="fcCode" placeholder="Ex.: NATAL15">'
+    + '<label class="lbl">Tipo de desconto</label><select class="field" id="fcType"><option value="percent">Porcentagem (%)</option><option value="fixed">Valor fixo (R$)</option></select>'
+    + '<label class="lbl">Valor</label><input class="field" id="fcValue" type="number" step="0.01" min="0" value="10">'
+    + '<label class="lbl">Pedido mínimo (R$)</label><input class="field" id="fcMin" type="number" step="0.01" min="0" value="30">'
+    + '<label class="lbl">Validade</label><input class="field" id="fcExp" type="date" value="2026-12-31">'
+    + '<label class="lbl">Descrição</label><input class="field" id="fcDesc" placeholder="Ex.: 10% OFF no Natal">'
+    + '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-red" style="flex:1" onclick="saveCoupon()">Criar cupom</button><button class="btn btn-outline" onclick="closeModal()">Cancelar</button></div>');
+}
+function saveCoupon() {
+  var code = $('#fcCode').value.trim().toUpperCase();
+  if (!code) { alert('Informe o código do cupom.'); return; }
+  DB = AnitaClone.load();
+  DB.coupons.push({ code: code, type: $('#fcType').value, value: parseFloat($('#fcValue').value) || 0, min: parseFloat($('#fcMin').value) || 0, expires: $('#fcExp').value, desc: $('#fcDesc').value.trim(), active: true });
+  AnitaClone.save(DB); closeModal(); reload();
+}
+
+/* ---------- MESAS ---------- */
+function renderTables(box) {
+  var html = '<div class="mesa-grid">';
+  DB.tables.forEach(function (t) {
+    var total = t.items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+    html += '<div class="mesa ' + (t.status === 'ocupada' ? 'ocupada' : '') + '" onclick="tableDetail(\'' + t.id + '\')"><b>' + esc(t.name) + '</b><span>' + (t.status === 'ocupada' ? t.items.length + ' itens · ' + money(total) : 'Livre') + '</span></div>';
+  });
+  html += '</div><div class="note">🪑 <b>App Garçom (simplificado):</b> toque numa mesa para abrir a comanda, adicionar itens do cardápio e fechar a conta. No Anota AI real, o garçom lança no celular e a cozinha recebe na hora.</div>';
+  box.innerHTML = html;
+}
+function tableDetail(id) {
+  DB = AnitaClone.load();
+  var t = DB.tables.find(function (x) { return x.id === id; });
+  if (!t) return;
+  var total = t.items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+  var html = '<h2>' + esc(t.name) + ' — Comanda</h2>';
+  if (!t.items.length) html += '<div class="empty">Comanda vazia.</div>';
+  t.items.forEach(function (i) {
+    html += '<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:14px"><span>' + i.qty + 'x ' + esc(i.name) + '</span><b>' + money(i.price * i.qty) + '</b></div>';
+  });
+  html += '<p style="margin-top:10px;font-size:16px"><b>Total: ' + money(total) + '</b></p>';
+  html += '<label class="lbl">Adicionar item</label><select class="field" id="ftItem">' + DB.items.filter(function (i) { return i.available; }).map(function (i) { return '<option value="' + i.id + '">' + esc(i.name) + ' — ' + money(i.price) + '</option>'; }).join('') + '</select>';
+  html += '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn btn-green" onclick="addTableItem(\'' + t.id + '\')">+ Adicionar</button>';
+  if (t.items.length) html += '<button class="btn btn-red" onclick="closeTable(\'' + t.id + '\')">Fechar conta</button>';
+  html += '<button class="btn btn-outline" onclick="closeModal()">Voltar</button></div>';
+  openModal(html);
+}
+function addTableItem(id) {
+  DB = AnitaClone.load();
+  var t = DB.tables.find(function (x) { return x.id === id; });
+  var it = DB.items.find(function (x) { return x.id === $('#ftItem').value; });
+  if (!t || !it) return;
+  var ex = t.items.find(function (i) { return i.itemId === it.id; });
+  if (ex) ex.qty++; else t.items.push({ itemId: it.id, name: it.name, price: it.price, qty: 1 });
+  t.status = 'ocupada';
+  AnitaClone.save(DB); tableDetail(id); reload();
+}
+function closeTable(id) {
+  DB = AnitaClone.load();
+  var t = DB.tables.find(function (x) { return x.id === id; });
+  if (!t) return;
+  var total = t.items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+  if (!confirm('Fechar a conta da ' + t.name + ' — total ' + money(total) + '?')) return;
+  t.items = []; t.status = 'livre';
+  AnitaClone.save(DB); closeModal(); reload();
+}
+
+/* ---------- CLIENTES ---------- */
+function renderCustomers(box) {
+  var map = {};
+  DB.orders.forEach(function (o) {
+    var k = o.customer.phone;
+    if (!map[k]) map[k] = { name: o.customer.name, phone: o.customer.phone, orders: 0, spent: 0, last: o.createdAt };
+    map[k].orders++; map[k].spent += o.total;
+    if (o.createdAt > map[k].last) map[k].last = o.createdAt;
+  });
+  var list = Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return b.spent - a.spent; });
+  var html = list.length ? '<table><tr><th>Cliente</th><th>WhatsApp</th><th>Pedidos</th><th>Total gasto</th><th>Último pedido</th></tr>'
+    + list.map(function (c) { return '<tr><td><b>' + esc(c.name) + '</b></td><td>' + esc(c.phone) + '</td><td>' + c.orders + '</td><td>' + money(c.spent) + '</td><td>' + new Date(c.last).toLocaleDateString('pt-BR') + '</td></tr>'; }).join('') + '</table>'
+    : '<div class="empty">Nenhum cliente ainda. Os clientes aparecem aqui quando fazem o primeiro pedido.</div>';
+  box.innerHTML = html;
+}
+
+/* ---------- CONFIGURAÇÕES ---------- */
+function renderConfig(box) {
+  var s = DB.store;
+  var days = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  var html = '<h2 class="sec">Dados da loja</h2>'
+    + '<label class="lbl">Nome da loja</label><input class="field" id="csName" value="' + esc(s.name) + '">'
+    + '<label class="lbl">Endereço</label><input class="field" id="csAddr" value="' + esc(s.address) + '">'
+    + '<label class="lbl">Telefone / WhatsApp</label><input class="field" id="csPhone" value="' + esc(s.phone) + '">'
+    + '<label class="lbl">WhatsApp (só números, com DDI — para o botão do cardápio)</label><input class="field" id="csWa" value="' + esc(s.whatsapp) + '">'
+    + '<div class="grid2"><div><label class="lbl">Pedido mínimo (R$)</label><input class="field" id="csMin" type="number" step="0.01" value="' + s.minOrder + '"></div>'
+    + '<div><label class="lbl">Entrega grátis acima de (R$)</label><input class="field" id="csFree" type="number" step="0.01" value="' + s.freeDeliveryAbove + '"></div></div>'
+    + '<div class="grid2"><div><label class="lbl">Desconto Pix online (%)</label><input class="field" id="csPix" type="number" step="1" value="' + s.pixDiscount + '"></div></div>'
+    + '<h2 class="sec">Horário de funcionamento</h2>';
+  days.forEach(function (d, i) {
+    var h = s.hours[i];
+    html += '<div class="hours-row"><b>' + d + '</b><input type="time" id="hOpen' + i + '" value="' + (h ? h.open : '') + '"> até <input type="time" id="hClose' + i + '" value="' + (h ? h.close : '') + '"> <label style="font-size:12.5px"><input type="checkbox" id="hClosed' + i + '" ' + (h ? '' : 'checked') + '> Fechado</label></div>';
+  });
+  html += '<h2 class="sec">Taxa de entrega por bairro</h2><div id="feesBox">';
+  s.deliveryFees.forEach(function (f, i) {
+    html += '<div class="hours-row"><input class="field" style="margin-top:0;flex:1" id="feeB' + i + '" value="' + esc(f.bairro) + '"><input class="field" style="margin-top:0;width:110px" id="feeV' + i + '" type="number" step="0.01" value="' + f.fee + '"><button class="btn btn-outline btn-sm" onclick="delFee(' + i + ')">✕</button></div>';
+  });
+  html += '</div><button class="btn btn-outline btn-sm" style="margin-top:8px" onclick="addFee()">+ Adicionar bairro</button>';
+  html += '<h2 class="sec">Formas de pagamento aceitas</h2>';
+  html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmPix" ' + (s.paymentMethods.pix ? 'checked' : '') + '> Pix online</label>';
+  html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmCardOnline" ' + (s.paymentMethods.cardOnline ? 'checked' : '') + '> Cartão online</label>';
+  html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmCardDelivery" ' + (s.paymentMethods.cardDelivery ? 'checked' : '') + '> Cartão na entrega</label>';
+  html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmCash" ' + (s.paymentMethods.cashDelivery ? 'checked' : '') + '> Dinheiro na entrega</label>';
+  html += '<div style="display:flex;gap:8px;margin-top:20px"><button class="btn btn-red" style="flex:1" onclick="saveConfig()">Salvar configurações</button><button class="btn btn-outline" onclick="if(confirm(\'Apagar TODOS os dados de demonstração e voltar ao padrão?\')){AnitaClone.reset();reload();}">↺ Restaurar padrão</button></div>';
+  box.innerHTML = html;
+}
+function addFee() { DB = AnitaClone.load(); DB.store.deliveryFees.push({ bairro: 'Novo bairro', fee: 5 }); AnitaClone.save(DB); reload(); }
+function delFee(i) { DB = AnitaClone.load(); DB.store.deliveryFees.splice(i, 1); AnitaClone.save(DB); reload(); }
+function saveConfig() {
+  DB = AnitaClone.load();
+  var s = DB.store;
+  s.name = $('#csName').value.trim() || s.name;
+  s.address = $('#csAddr').value.trim();
+  s.phone = $('#csPhone').value.trim();
+  s.whatsapp = $('#csWa').value.trim().replace(/\D/g, '');
+  s.minOrder = parseFloat($('#csMin').value) || 0;
+  s.freeDeliveryAbove = parseFloat($('#csFree').value) || 0;
+  s.pixDiscount = parseInt($('#csPix').value) || 0;
+  for (var i = 0; i < 7; i++) {
+    if ($('#hClosed' + i).checked) s.hours[i] = null;
+    else s.hours[i] = { open: $('#hOpen' + i).value || '11:00', close: $('#hClose' + i).value || '23:00' };
+  }
+  s.deliveryFees = s.deliveryFees.map(function (f, i) {
+    return { bairro: ($('#feeB' + i) ? $('#feeB' + i).value.trim() : f.bairro) || f.bairro, fee: parseFloat(($('#feeV' + i) ? $('#feeV' + i).value : f.fee)) || 0 };
+  });
+  s.paymentMethods = { pix: $('#pmPix').checked, cardOnline: $('#pmCardOnline').checked, cardDelivery: $('#pmCardDelivery').checked, cashDelivery: $('#pmCash').checked };
+  AnitaClone.save(DB);
+  alert('Configurações salvas! O cardápio do cliente já mostra os novos dados.');
+  reload();
+}
+render();
+</script>
+</body>
+</html>
