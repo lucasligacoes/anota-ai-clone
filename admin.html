@@ -104,9 +104,9 @@ function nextStatus(s) { return { novo: 'preparo', preparo: 'pronto', pronto: 'c
 /* ---------- LOGIN ---------- */
 function render() {
   if (!loggedIn) {
-    $('#app').innerHTML = '<div class="login"><h1>🍔 Painel do Lanche do Zé</h1><p>Área do restaurante — pedidos, cardápio, mesas e configurações.<br><b>Demonstração:</b> usuário <b>admin</b> · senha <b>1234</b></p>'
-      + '<input class="field" id="loginUser" placeholder="Usuário" value="admin">'
-      + '<input class="field" id="loginPass" type="password" placeholder="Senha" value="1234">'
+    $('#app').innerHTML = '<div class="login"><h1>🍔 Painel do Lanche do Zé</h1><p>Área do restaurante — pedidos, cardápio, mesas e configurações.</p>'
+      + '<input class="field" id="loginUser" placeholder="Usuário">'
+      + '<input class="field" id="loginPass" type="password" placeholder="Senha">'
       + '<div id="loginErr" style="color:#b91c1c;font-size:13px;margin-top:8px"></div>'
       + '<button class="btn btn-red btn-block" style="margin-top:14px" onclick="doLogin()">Entrar no painel</button>'
       + '<p style="margin-top:14px"><a href="index.html" style="color:#e63946;font-weight:700">← Voltar ao cardápio do cliente</a></p></div>';
@@ -127,7 +127,7 @@ function go(v) { view = v; render(); }
 function doLogin() {
   var u = $('#loginUser').value.trim(), p = $('#loginPass').value;
   if (u === 'admin' && p === '1234') { sessionStorage.setItem('anotaAdmin', '1'); loggedIn = true; render(); }
-  else $('#loginErr').textContent = 'Usuário ou senha incorretos. Demonstração: admin / 1234.';
+  else $('#loginErr').textContent = 'Usuário ou senha incorretos.';
 }
 function doLogout() { sessionStorage.removeItem('anotaAdmin'); loggedIn = false; render(); }
 
