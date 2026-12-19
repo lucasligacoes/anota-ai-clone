@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Painel — Lanche do Zé</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍔</text></svg>">
 <script src="data.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -111,7 +112,7 @@ function render() {
       + '<p style="margin-top:14px"><a href="index.html" style="color:#e63946;font-weight:700">← Voltar ao cardápio do cliente</a></p></div>';
     return;
   }
-  var tabs = [['dashboard', '📊 Dashboard'], ['pedidos', '🧾 Pedidos'], ['cardapio', '🍔 Cardápio'], ['cozinha', '👨‍🍳 Cozinha'], ['mesas', '🪑 Mesas'], ['entregadores', '🛵 Entregadores'], ['conversas', '💬 Conversas'], ['clientes', '👥 Clientes'], ['config', '⚙️ Configurações']];
+  var tabs = [['dashboard', '📊 Dashboard'], ['pedidos', '🧾 Pedidos'], ['cardapio', '🍔 Cardápio'], ['cozinha', '👨‍🍳 Cozinha'], ['mesas', '🪑 Mesas'], ['entregadores', '🛵 Entregadores'], ['conversas', '💬 Conversas'], ['recuperador', '🔄 Recuperador'], ['clientes', '👥 Clientes'], ['config', '⚙️ Configurações']];
   var html = '<div class="topbar"><b>🍔 Lanche do Zé</b><span class="sub">Painel do restaurante</span><span class="spacer"></span>'
     + '<span style="font-size:13px">Pedidos de hoje: <b id="todayCount"></b></span>'
     + '<a href="index.html" target="_blank">Ver cardápio</a><a href="#" onclick="doLogout();return false">Sair</a></div>';
@@ -138,6 +139,7 @@ function renderView() {
   if (view === 'cozinha') return renderKitchen(box);
   if (view === 'entregadores') return renderDrivers(box);
   if (view === 'conversas') return renderConversations(box);
+  if (view === 'recuperador') return renderRecovery(box);
   if (view === 'mesas') return renderTables(box);
   if (view === 'clientes') return renderCustomers(box);
   if (view === 'config') return renderConfig(box);
@@ -374,6 +376,69 @@ function renderConversations(box) {
   });
   html += '<div class="note">💡 <b>Demonstração:</b> as conversas acima são exemplos. No painel real, o WhatsApp, o Instagram e o Facebook da loja ficam centralizados aqui — a equipe responde tudo num só lugar, sem trocar de aplicativo.</div>';
   box.innerHTML = html;
+}
+
+/* ---------- RECUPERADOR DE VENDAS ---------- */
+// Listas de exemplo (fictícias, demonstração). No painel real, os carrinhos
+// abandonados e os clientes sumidos aparecem aqui sozinhos, com dados de verdade.
+var RECOVERY_ABANDONED = [
+  { id: 'rec-a1', name: 'Ana Souza', phone: '(21) 98888-3333', wa: '5521988883333', items: '1x X-Tudo + 1x Refrigerante Lata 350ml', total: 35.80, when: 'há 2 horas', msg: 'Oi Ana! Aqui é do Lanche do Zé 😊 Vi que você montou um pedido com X-Tudo e refrigerante mas não finalizou. Tá tudo certo? Se quiser, é só abrir o cardápio e finalizar — seu pedido fica pronto rapidinho!' },
+  { id: 'rec-a2', name: 'Carlos Henrique', phone: '(21) 97777-4444', wa: '5521977774444', items: '2x Pizza Calabresa', total: 89.80, when: 'há 5 horas', msg: 'Oi Carlos! Aqui é do Lanche do Zé 😊 Você deixou 2 pizzas calabresa na sacola e não finalizou o pedido. Ainda tá com vontade? É só voltar no cardápio e confirmar — a gente prepara na hora!' },
+  { id: 'rec-a3', name: 'Juliana Pereira', phone: '(21) 96666-5555', wa: '5521966665555', items: '1x Açaí 500ml + 1x Milkshake 400ml', total: 34.80, when: 'ontem', msg: 'Oi Juliana! Aqui é do Lanche do Zé 😊 Vi que você montou um pedido com açaí e milkshake mas não finalizou. Quer que eu te mande o cardápio de novo? É só pedir por aqui!' }
+];
+var RECOVERY_INACTIVE = [
+  { id: 'rec-i1', name: 'Roberto Lima', phone: '(21) 95555-6666', wa: '5521955556666', days: 42, spent: 132.50, msg: 'Oi Roberto! Sentimos sua falta aqui no Lanche do Zé 😊 Faz 42 dias desde o seu último pedido. O cardápio continua o mesmo de sempre, com aquele X-Tudo que você gosta. Que tal pedir hoje?' },
+  { id: 'rec-i2', name: 'Fernanda Alves', phone: '(21) 94444-7777', wa: '5521944447777', days: 35, spent: 89.70, msg: 'Oi Fernanda! Sentimos sua falta aqui no Lanche do Zé 😊 Faz 35 dias desde o seu último pedido. A pizza calabresa continua saindo quentinha — pede hoje pelo site?' },
+  { id: 'rec-i3', name: 'Marcos Vieira', phone: '(21) 93333-8888', wa: '5521933338888', days: 61, spent: 215.40, msg: 'Oi Marcos! Sentimos sua falta aqui no Lanche do Zé 😊 Faz 61 dias desde o seu último pedido. Você é um dos nossos melhores clientes — volta a pedir com a gente?' }
+];
+function recoverySent() { DB = AnitaClone.load(); return DB.recoverySent || {}; }
+function renderRecovery(box) {
+  var sent = recoverySent();
+  var html = '<h2 class="sec">🔄 Recuperador de vendas</h2>'
+    + '<p style="font-size:13.5px;color:#475569;line-height:1.6">O recuperador manda mensagem sozinho para quem abandonou o pedido ou sumiu, e traz o cliente de volta. Toque em <b>Enviar mensagem</b> para revisar o texto e mandar pelo WhatsApp.</p>'
+    + '<div class="note">💡 <b>Demonstração:</b> os clientes abaixo são exemplos fictícios. No painel real, os carrinhos abandonados e os clientes sumidos aparecem aqui sozinhos, com os dados de verdade.</div>';
+  html += '<h2 class="sec">🛒 Carrinhos abandonados (' + RECOVERY_ABANDONED.length + ')</h2>';
+  RECOVERY_ABANDONED.forEach(function (c) { html += recCard(c, 'abandonado', sent[c.id]); });
+  html += '<h2 class="sec">😴 Clientes sem pedir há 30+ dias (' + RECOVERY_INACTIVE.length + ')</h2>';
+  RECOVERY_INACTIVE.forEach(function (c) { html += recCard(c, 'inativo', sent[c.id]); });
+  box.innerHTML = html;
+}
+function recCard(c, kind, s) {
+  var html = '<div class="ocard" style="margin-bottom:8px;cursor:default"><div class="o-top"><span>' + esc(c.name) + '</span><span class="tag ' + (kind === 'abandonado' ? 'tag-delivery' : 'tag-pickup') + '">' + (kind === 'abandonado' ? '🛒 Abandonou ' + esc(c.when) : '😴 Há ' + c.days + ' dias') + '</span></div>'
+    + '<div class="o-sub">' + esc(c.phone);
+  if (c.items) html += '<br>' + esc(c.items) + ' · <b>' + money(c.total) + '</b>';
+  if (c.spent) html += '<br>Já gastou ' + money(c.spent) + ' na loja';
+  html += '</div><div class="o-btns">';
+  if (s) html += '<span style="font-size:13px;font-weight:700;color:#166534">✓ Enviado ' + new Date(s.at).toLocaleString('pt-BR') + '</span><button class="btn btn-outline btn-sm" onclick="recMsgModal(\'' + c.id + '\')">Ver mensagem</button>';
+  else html += '<button class="btn btn-green btn-sm" onclick="recMsgModal(\'' + c.id + '\')">📩 Enviar mensagem</button>';
+  html += '</div></div>';
+  return html;
+}
+function recFind(id) { return RECOVERY_ABANDONED.concat(RECOVERY_INACTIVE).find(function (c) { return c.id === id; }); }
+function recMsgModal(id) {
+  var c = recFind(id); if (!c) return;
+  var sent = recoverySent()[id];
+  var html = '<h2>Mensagem para ' + esc(c.name) + '</h2>'
+    + '<p style="font-size:13.5px;color:#64748b;line-height:1.5;margin-top:6px">Revise o texto antes de enviar. Ele vai pelo WhatsApp da loja.</p>'
+    + '<label class="lbl">Mensagem</label><textarea class="field" id="recMsgText" style="min-height:110px">' + esc(c.msg) + '</textarea>'
+    + '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">'
+    + '<button class="btn btn-green" style="flex:1" onclick="recSendWa(\'' + c.id + '\')">💬 Abrir no WhatsApp</button>'
+    + '<button class="btn btn-red" style="flex:1" onclick="recMarkSent(\'' + c.id + '\')">✓ Marcar como enviado</button>'
+    + '<button class="btn btn-outline" onclick="closeModal()">Fechar</button></div>'
+    + (sent ? '<p style="font-size:13px;color:#166534;font-weight:700;margin-top:10px">✓ Já enviado em ' + new Date(sent.at).toLocaleString('pt-BR') + '</p>' : '');
+  openModal(html);
+}
+function recSendWa(id) {
+  var c = recFind(id); if (!c) return;
+  var txt = ($('#recMsgText') || {}).value || c.msg;
+  window.open('https://wa.me/' + c.wa + '?text=' + encodeURIComponent(txt), '_blank');
+}
+function recMarkSent(id) {
+  DB = AnitaClone.load();
+  if (!DB.recoverySent) DB.recoverySent = {};
+  DB.recoverySent[id] = { at: new Date().toISOString() };
+  AnitaClone.save(DB);
+  closeModal(); reload();
 }
 
 /* ---------- MESAS ---------- */

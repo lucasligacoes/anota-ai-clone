@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Lanche do Zé — Lanches artesanais, pizzas e porções</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍔</text></svg>">
 <script src="data.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -128,6 +129,7 @@
   .chat-bubble { max-width: 85%; padding: 10px 13px; border-radius: 14px; font-size: 14px; line-height: 1.45; margin-top: 8px; }
   .chat-bubble.bot { background: #f1f5f9; border-bottom-left-radius: 4px; }
   .chat-bubble.me { background: #dcfce7; margin-left: auto; border-bottom-right-radius: 4px; }
+  #robotChat { max-height: 420px; overflow-y: auto; }
   .footer-note { text-align: center; color: #94a3b8; font-size: 12px; padding: 22px 16px; line-height: 1.6; }
   .footer-note a { color: #e63946; font-weight: 700; }
   /* ---------- site: destaques, sobre, avaliações, rodapé ---------- */
@@ -184,6 +186,7 @@ var searchTerm = '';
 var checkoutType = 'delivery';
 var checkoutPay = 'pix';
 var lastOrderId = null;
+var robotMsgs = []; // mensagens da conversa com o atendente virtual (demonstração)
 
 function $(s) { return document.querySelector(s); }
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -504,7 +507,10 @@ function repeatOrder(orderId) {
 }
 function showMyOrders() {
   DB = AnitaClone.load();
+  var spent = DB.orders.filter(function (o) { return o.status !== 'cancelado'; }).reduce(function (s, o) { return s + o.total; }, 0);
+  var points = Math.floor(spent / 10);
   var html = '<div class="topnav"><button class="btn btn-outline" onclick="render()">← Cardápio</button></div>';
+  html += '<div class="status-card" style="margin-top:12px"><h2>⭐ Seus pontos de fidelidade</h2><div style="font-size:15px;margin-top:6px">Você tem <b>' + points + ' ponto' + (points === 1 ? '' : 's') + '</b></div><div style="font-size:13px;color:#64748b;margin-top:4px;line-height:1.5">A cada R$ 10 em pedidos você ganha 1 ponto. Seus pedidos somam ' + money(spent) + '.</div><div style="font-size:11.5px;color:#94a3b8;margin-top:6px">Demonstração — os pontos são calculados dos pedidos feitos neste navegador.</div></div>';
   html += '<div class="section"><h2>📦 Meus pedidos</h2></div>';
   if (!DB.orders.length) html += '<div class="empty">Você ainda não fez nenhum pedido.<br>Que tal começar agora?</div>';
   DB.orders.forEach(function (o) {
@@ -516,23 +522,104 @@ function showMyOrders() {
   $('#app').innerHTML = html;
   window.scrollTo(0, 0);
 }
+/* ============ ATENDENTE VIRTUAL (robô — demonstração interativa) ============ */
 function showRobot() {
+  robotMsgs = [];
   var html = '<div class="topnav"><button class="btn btn-outline" onclick="render()">← Cardápio</button></div>';
   html += '<div class="robot"><h2 style="font-size:18px">🤖 Atendente virtual — demonstração</h2>';
-  html += '<p style="font-size:13.5px;color:#64748b;line-height:1.5;margin-top:6px">No Anota AI de verdade, este robô atende no WhatsApp da loja: responde na hora, entende áudio, envia o cardápio, informa taxa e horário, e recupera quem desistiu do pedido. Aqui está uma demonstração de como a conversa funciona:</p>';
-  html += '<div class="chat-bubble bot">Olá! Seja bem-vindo(a) ao Lanche do Zé! 😊 Como posso te ajudar?</div>';
-  html += '<div class="chat-bubble me">Oi! Queria fazer um pedido.</div>';
-  html += '<div class="chat-bubble bot">Claro! Aqui está nosso cardápio 👉 <b>lanchedoze.cardapio</b><br>O mais pedido é o X-Tudo, por R$ 29,90!</div>';
-  html += '<div class="chat-bubble me">Qual a taxa de entrega?</div>';
-  html += '<div class="chat-bubble bot">A taxa depende do bairro: Honório Gurgel R$ 3,00 · Turiaçu R$ 4,00 · Madureira R$ 6,00. Acima de R$ 50 a entrega é GRÁTIS! 🛵</div>';
-  html += '<div class="chat-bubble me">Vocês abrem que horas?</div>';
-  html += '<div class="chat-bubble bot">Hoje estamos abertos até as 23h! Pode pedir por aqui ou pelo site. 😊</div>';
-  html += '<div class="chat-bubble me">Tenho pontos de fidelidade?</div>';
-  html += '<div class="chat-bubble bot">Você tem 120 pontos! 🎉 A cada pedido você acumula pontos e troca por prêmios na loja.</div>';
-  html += '<p style="font-size:12.5px;color:#94a3b8;margin-top:12px">O robô real precisa da conexão com o WhatsApp Business da loja — isso não funciona num site estático de demonstração.</p>';
-  html += '<button class="btn btn-red btn-block" style="margin-top:12px" onclick="render()">Ver o cardápio</button></div>';
+  html += '<p style="font-size:13.5px;color:#64748b;line-height:1.5;margin-top:6px">No Anota AI de verdade, este robô atende no WhatsApp da loja: responde na hora, envia o cardápio, informa taxa e horário, e recupera quem desistiu do pedido. Aqui você pode conversar com a demonstração — toque nas opções:</p>';
+  html += '<div id="robotChat"></div>';
+  html += '<div id="robotQuick" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"></div>';
+  html += '<button class="btn btn-red btn-block" style="margin-top:14px" onclick="render()">Ver o cardápio</button></div>';
   $('#app').innerHTML = html;
+  robotSay('bot', 'Olá! Seja bem-vindo(a) ao ' + esc(store.name) + '! 😊 Como posso te ajudar?');
+  robotMainMenu();
   window.scrollTo(0, 0);
+}
+function robotSay(from, text) {
+  robotMsgs.push({ from: from, html: text });
+  var c = $('#robotChat');
+  if (!c) return;
+  c.innerHTML = robotMsgs.map(function (m) { return '<div class="chat-bubble ' + (m.from === 'bot' ? 'bot' : 'me') + '">' + m.html + '</div>'; }).join('');
+  c.scrollTop = c.scrollHeight;
+}
+function robotQuick(btns) {
+  var q = $('#robotQuick');
+  if (!q) return;
+  q.innerHTML = btns.map(function (b) { return '<button class="btn btn-outline" style="font-size:13px;padding:9px 12px" onclick="robotAction(\'' + b[1] + '\')">' + b[0] + '</button>'; }).join('');
+}
+function robotMainMenu() {
+  robotQuick([['Ver sugestões 🍔', 'sugestoes'], ['Tempo de entrega ⏱️', 'tempo'], ['Taxa de entrega 🛵', 'taxa'], ['Pagamento 💳', 'pagamento'], ['Endereço 📍', 'endereco'], ['Horário 🕐', 'horario']]);
+}
+function robotAfter() {
+  robotQuick([['Ver sugestões 🍔', 'sugestoes'], ['Finalizar pedido 🛒', 'finalizar'], ['Outra dúvida ❓', 'menu'], ['Falar com atendente 💬', 'atendente'], ['Voltar ao cardápio', 'voltar']]);
+}
+function robotShowSuggestions() {
+  var sug = ['x-tudo', 'pizza-calabresa', 'acai-500'].map(function (id) { return itemById(id); }).filter(Boolean);
+  var lines = sug.map(function (it) { return '• <b>' + esc(it.name) + '</b> — ' + money(it.price); }).join('<br>');
+  robotSay('bot', 'Os mais pedidos aqui são:<br>' + lines + '<br>Qual você quer? É só tocar!');
+  robotQuick(sug.map(function (it) { return [it.name + ' — ' + money(it.price), 'pick:' + it.id]; }).concat([['Tempo de entrega ⏱️', 'tempo'], ['Pagamento 💳', 'pagamento']]));
+}
+function robotAction(a) {
+  if (a === 'voltar') { render(); return; }
+  if (a === 'menu') { robotSay('me', 'Tenho outra dúvida.'); robotMainMenu(); return; }
+  if (a === 'sugestoes') { robotSay('me', 'Quero ver as sugestões!'); robotShowSuggestions(); return; }
+  if (a.indexOf('pick:') === 0) {
+    var it = itemById(a.slice(5)); if (!it) return;
+    robotSay('me', 'Quero 1x ' + esc(it.name) + '!');
+    quickAdd(it.id);
+    robotSay('bot', 'Pronto! Adicionei <b>1x ' + esc(it.name) + ' (' + money(it.price) + ')</b> na sua sacola 🛒 Quer mais alguma coisa?');
+    robotQuick([['Ver mais sugestões 🍔', 'sugestoes'], ['Finalizar pedido 🛒', 'finalizar'], ['Tempo de entrega ⏱️', 'tempo'], ['Pagamento 💳', 'pagamento']]);
+    return;
+  }
+  if (a === 'finalizar') {
+    if (!cart.length) { robotSay('bot', 'Sua sacola ainda está vazia 😊 Escolhe um item das sugestões primeiro!'); robotShowSuggestions(); return; }
+    robotSay('me', 'Quero finalizar meu pedido!');
+    robotSay('bot', 'Perfeito! Abrindo sua sacola para confirmar... 🛒');
+    openCart();
+    return;
+  }
+  if (a === 'tempo') {
+    robotSay('me', 'Qual o tempo de entrega?');
+    robotSay('bot', 'O tempo de entrega é de <b>' + esc(store.deliveryTime) + '</b> na região. Pedindo agora, chega rapidinho! 🛵');
+    robotAfter(); return;
+  }
+  if (a === 'taxa') {
+    robotSay('me', 'Qual a taxa de entrega?');
+    var fees = store.deliveryFees.map(function (f) { return esc(f.bairro) + ' ' + money(f.fee); }).join(' · ');
+    robotSay('bot', 'A taxa depende do bairro: ' + fees + '. Acima de ' + money(store.freeDeliveryAbove) + ' a entrega é <b>GRÁTIS</b>! 🛵');
+    robotAfter(); return;
+  }
+  if (a === 'pagamento') {
+    robotSay('me', 'Como posso pagar?');
+    var pays = [];
+    if (store.paymentMethods.pix) pays.push('Pix online');
+    if (store.paymentMethods.cardOnline) pays.push('Cartão online');
+    if (store.paymentMethods.nupay) pays.push('NuPay');
+    if (store.paymentMethods.googlePay) pays.push('Google Pay');
+    if (store.paymentMethods.applePay) pays.push('Apple Pay');
+    if (store.paymentMethods.cardDelivery) pays.push('Cartão na entrega');
+    if (store.paymentMethods.cashDelivery) pays.push('Dinheiro na entrega');
+    robotSay('bot', 'Aceitamos: <b>' + pays.join(' · ') + '</b> 💳');
+    robotAfter(); return;
+  }
+  if (a === 'endereco') {
+    robotSay('me', 'Onde vocês ficam?');
+    robotSay('bot', 'A gente fica na <b>' + esc(store.address) + '</b> 📍 Pode pedir pelo site ou retirar no balcão!');
+    robotAfter(); return;
+  }
+  if (a === 'horario') {
+    robotSay('me', 'Vocês abrem que horas?');
+    var st = AnitaClone.isOpen(store);
+    var days = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+    var h = store.hours[new Date().getDay()];
+    robotSay('bot', '<b>' + esc(st.label) + '</b> 🕐 Hoje (' + days[new Date().getDay()] + '): ' + (h ? h.open + '–' + h.close : 'fechado') + '.');
+    robotAfter(); return;
+  }
+  if (a === 'atendente') {
+    robotSay('bot', 'Claro! Fala com a gente no WhatsApp 👉 <a href="https://wa.me/' + store.whatsapp + '" target="_blank" style="color:#e63946;font-weight:700">Chamar no WhatsApp</a> 💬');
+    robotAfter(); return;
+  }
 }
 render();
 </script>
