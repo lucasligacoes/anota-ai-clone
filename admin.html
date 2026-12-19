@@ -103,7 +103,7 @@ function nextStatus(s) { return { novo: 'preparo', preparo: 'pronto', pronto: 'c
 /* ---------- LOGIN ---------- */
 function render() {
   if (!loggedIn) {
-    $('#app').innerHTML = '<div class="login"><h1>🍔 Painel do Lanche do Zé</h1><p>Área do restaurante — pedidos, cardápio, cupons e configurações.<br><b>Demonstração:</b> usuário <b>admin</b> · senha <b>1234</b></p>'
+    $('#app').innerHTML = '<div class="login"><h1>🍔 Painel do Lanche do Zé</h1><p>Área do restaurante — pedidos, cardápio, mesas e configurações.<br><b>Demonstração:</b> usuário <b>admin</b> · senha <b>1234</b></p>'
       + '<input class="field" id="loginUser" placeholder="Usuário" value="admin">'
       + '<input class="field" id="loginPass" type="password" placeholder="Senha" value="1234">'
       + '<div id="loginErr" style="color:#b91c1c;font-size:13px;margin-top:8px"></div>'
@@ -111,7 +111,7 @@ function render() {
       + '<p style="margin-top:14px"><a href="index.html" style="color:#e63946;font-weight:700">← Voltar ao cardápio do cliente</a></p></div>';
     return;
   }
-  var tabs = [['dashboard', '📊 Dashboard'], ['pedidos', '🧾 Pedidos'], ['cardapio', '🍔 Cardápio'], ['cupons', '🎟️ Cupons'], ['mesas', '🪑 Mesas'], ['clientes', '👥 Clientes'], ['config', '⚙️ Configurações']];
+  var tabs = [['dashboard', '📊 Dashboard'], ['pedidos', '🧾 Pedidos'], ['cardapio', '🍔 Cardápio'], ['cozinha', '👨‍🍳 Cozinha'], ['mesas', '🪑 Mesas'], ['entregadores', '🛵 Entregadores'], ['conversas', '💬 Conversas'], ['clientes', '👥 Clientes'], ['config', '⚙️ Configurações']];
   var html = '<div class="topbar"><b>🍔 Lanche do Zé</b><span class="sub">Painel do restaurante</span><span class="spacer"></span>'
     + '<span style="font-size:13px">Pedidos de hoje: <b id="todayCount"></b></span>'
     + '<a href="index.html" target="_blank">Ver cardápio</a><a href="#" onclick="doLogout();return false">Sair</a></div>';
@@ -135,7 +135,9 @@ function renderView() {
   if (view === 'dashboard') return renderDashboard(box);
   if (view === 'pedidos') return renderOrders(box);
   if (view === 'cardapio') return renderMenu(box);
-  if (view === 'cupons') return renderCoupons(box);
+  if (view === 'cozinha') return renderKitchen(box);
+  if (view === 'entregadores') return renderDrivers(box);
+  if (view === 'conversas') return renderConversations(box);
   if (view === 'mesas') return renderTables(box);
   if (view === 'clientes') return renderCustomers(box);
   if (view === 'config') return renderConfig(box);
@@ -213,7 +215,6 @@ function orderDetail(id) {
         return '<tr><td>' + esc(i.name) + (i.addons && i.addons.length ? '<br><small style="color:#64748b">+ ' + i.addons.map(function (a) { return esc(a.name); }).join(', ') + '</small>' : '') + (i.obs ? '<br><small style="color:#64748b">Obs.: ' + esc(i.obs) + '</small>' : '') + '</td><td>' + i.qty + '</td><td>' + money(i.price * i.qty) + '</td></tr>';
       }).join('')
     + '<tr><td><b>Subtotal</b></td><td></td><td>' + money(o.subtotal) + '</td></tr>'
-    + (o.discount > 0 ? '<tr><td>Desconto</td><td></td><td>− ' + money(o.discount) + '</td></tr>' : '')
     + '<tr><td>Taxa de entrega</td><td></td><td>' + money(o.deliveryFee) + '</td></tr>'
     + '<tr><td><b>Total</b></td><td></td><td><b>' + money(o.total) + '</b></td></tr></table>'
     + '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">';
@@ -249,20 +250,37 @@ function renderMenu(box) {
     });
     html += '</table>';
   });
+  html += '<h2 class="sec">Adicionais do cardápio</h2>';
+  html += '<table><tr><th>Adicional</th><th>Preço</th><th>Ações</th></tr>';
+  DB.addons.forEach(function (a) {
+    html += '<tr><td><b>' + esc(a.name) + '</b></td><td>' + (a.price > 0 ? money(a.price) : 'Grátis') + '</td><td><button class="btn btn-outline btn-sm" onclick="delAddon(\'' + a.id + '\')">Excluir</button></td></tr>';
+  });
+  html += '</table>';
+  html += '<div style="display:flex;gap:8px;margin-top:10px"><input class="field" style="margin-top:0;flex:2" id="adName" placeholder="Nome do adicional (ex.: Bacon extra)"><input class="field" style="margin-top:0;width:120px" id="adPrice" type="number" step="0.01" min="0" placeholder="Preço R$"><button class="btn btn-red" onclick="saveAddon()">+ Adicionar</button></div>';
+  html += '<div class="note">Os adicionais aparecem no detalhe do item, no cardápio do cliente.</div>';
   box.innerHTML = html;
 }
+function saveAddon() {
+  var name = ($('#adName').value || '').trim();
+  var price = parseFloat($('#adPrice').value) || 0;
+  if (!name) { alert('Informe o nome do adicional.'); return; }
+  DB = AnitaClone.load();
+  DB.addons.push({ id: 'ad-' + Date.now(), name: name, price: price });
+  AnitaClone.save(DB); reload();
+}
+function delAddon(id) { if (!confirm('Excluir este adicional?')) return; DB = AnitaClone.load(); DB.addons = DB.addons.filter(function (x) { return x.id !== id; }); AnitaClone.save(DB); reload(); }
 function toggleAvail(id, on) { DB = AnitaClone.load(); var it = DB.items.find(function (x) { return x.id === id; }); if (it) { it.available = on; AnitaClone.save(DB); } }
 function delItem(id) { if (!confirm('Excluir este item do cardápio?')) return; DB = AnitaClone.load(); DB.items = DB.items.filter(function (x) { return x.id !== id; }); AnitaClone.save(DB); reload(); }
 function itemForm(id) {
   DB = AnitaClone.load();
-  var it = id ? DB.items.find(function (x) { return x.id === id; }) : { name: '', desc: '', price: 20, cat: DB.categories[0].id, img: 'img/x-burger.webp', available: true, badges: [] };
+  var it = id ? DB.items.find(function (x) { return x.id === id; }) : { name: '', desc: '', price: 20, cat: DB.categories[0].id, img: 'x-burger.webp', available: true, badges: [] };
   if (!it) return;
   var html = '<h2>' + (id ? 'Editar item' : 'Novo item') + '</h2>'
     + '<label class="lbl">Nome</label><input class="field" id="fiName" value="' + esc(it.name) + '">'
     + '<label class="lbl">Descrição</label><textarea class="field" id="fiDesc">' + esc(it.desc) + '</textarea>'
     + '<label class="lbl">Preço (R$)</label><input class="field" id="fiPrice" type="number" step="0.01" min="0" value="' + it.price + '">'
     + '<label class="lbl">Categoria</label><select class="field" id="fiCat">' + DB.categories.map(function (c) { return '<option value="' + c.id + '"' + (c.id === it.cat ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>'
-    + '<label class="lbl">Foto</label><select class="field" id="fiImg">' + ['img/x-burger.webp', 'img/x-frango.webp', 'img/x-tudo.webp', 'img/cachorro-quente.webp', 'img/pizza-calabresa.webp', 'img/pizza-marguerita.webp', 'img/pizza-portuguesa.webp', 'img/batata-frita.webp', 'img/batata-cheddar-bacon.webp', 'img/nuggets.webp', 'img/refrigerante.webp', 'img/guarana.webp', 'img/suco-natural.webp', 'img/milkshake.webp', 'img/pudim.webp', 'img/acai-300ml.webp', 'img/acai.webp'].map(function (p) { return '<option value="' + p + '"' + (p === it.img ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select>'
+    + '<label class="lbl">Foto</label><select class="field" id="fiImg">' + ['x-burger.webp', 'x-frango.webp', 'x-tudo.webp', 'cachorro-quente.webp', 'pizza-calabresa.webp', 'pizza-marguerita.webp', 'pizza-portuguesa.webp', 'batata-frita.webp', 'batata-cheddar-bacon.webp', 'nuggets.webp', 'refrigerante.webp', 'guarana.webp', 'suco-natural.webp', 'milkshake.webp', 'pudim.webp', 'acai-300ml.webp', 'acai.webp'].map(function (p) { return '<option value="' + p + '"' + (p === it.img ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select>'
     + '<label class="lbl">Selo (opcional)</label><input class="field" id="fiBadge" placeholder="Ex.: Mais pedido, Vegetariana" value="' + esc((it.badges || []).join(', ')) + '">'
     + '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-red" style="flex:1" onclick="saveItem(\'' + (id || '') + '\')">Salvar</button><button class="btn btn-outline" onclick="closeModal()">Cancelar</button></div>';
   openModal(html);
@@ -290,36 +308,72 @@ function saveCat() {
   AnitaClone.save(DB); closeModal(); reload();
 }
 
-/* ---------- CUPONS ---------- */
-function renderCoupons(box) {
-  var html = '<button class="btn btn-red" onclick="couponForm()">+ Novo cupom</button>';
-  html += '<table style="margin-top:12px"><tr><th>Código</th><th>Desconto</th><th>Mínimo</th><th>Validade</th><th>Ativo</th><th>Ações</th></tr>';
-  DB.coupons.forEach(function (c) {
-    html += '<tr><td><b>' + esc(c.code) + '</b><br><small style="color:#64748b">' + esc(c.desc || '') + '</small></td><td>' + (c.type === 'percent' ? c.value + '% OFF' : money(c.value) + ' OFF') + '</td><td>' + money(c.min) + '</td><td>' + esc(c.expires || '—') + '</td>'
-      + '<td><label class="switch"><input type="checkbox" ' + (c.active ? 'checked' : '') + ' onchange="toggleCoupon(\'' + esc(c.code) + '\',this.checked)"><span class="slider"></span></label></td>'
-      + '<td><button class="btn btn-outline btn-sm" onclick="delCoupon(\'' + esc(c.code) + '\')">Excluir</button></td></tr>';
+/* ---------- COZINHA (KDS) ---------- */
+function renderKitchen(box) {
+  var open = DB.orders.filter(function (o) { return o.status === 'novo' || o.status === 'preparo'; });
+  var agg = {};
+  open.forEach(function (o) {
+    o.items.forEach(function (i) {
+      var k = i.name;
+      if (!agg[k]) agg[k] = { name: i.name, qty: 0 };
+      agg[k].qty += i.qty;
+    });
   });
-  html += '</table><div class="note">💡 Os cupons aparecem na sacola do cliente. O cupom BEMVINDO10 (10% OFF acima de R$ 30) já vem pronto no cardápio.</div>';
+  var html = '<h2 class="sec">👨‍🍳 Cozinha — o que preparar agora</h2>';
+  var keys = Object.keys(agg);
+  if (!keys.length) { html += '<div class="empty">Nenhum pedido na cozinha agora.</div>'; }
+  else {
+    html += '<table><tr><th>Item</th><th>Qtd total</th></tr>' + keys.map(function (k) { return '<tr><td><b>' + esc(agg[k].name) + '</b></td><td><b>' + agg[k].qty + 'x</b></td></tr>'; }).join('') + '</table>';
+  }
+  html += '<h2 class="sec">Pedidos na cozinha</h2>';
+  if (!open.length) html += '<div class="empty">Nenhum pedido novo ou em preparo.</div>';
+  open.forEach(function (o) {
+    html += '<div class="ocard" style="margin-bottom:8px;cursor:default"><div class="o-top"><span>#' + o.number + ' — ' + esc(o.customer.name) + '</span><span class="tag ' + (o.type === 'delivery' ? 'tag-delivery' : 'tag-pickup') + '">' + (o.type === 'delivery' ? '🛵 Entrega' : '🏃 Retirada') + '</span></div>'
+      + '<div class="o-sub">' + o.items.map(function (i) { return '<b>' + i.qty + 'x ' + esc(i.name) + '</b>' + (i.addons && i.addons.length ? ' (+ ' + i.addons.map(function (a) { return esc(a.name); }).join(', ') + ')' : '') + (i.obs ? ' — <i>Obs.: ' + esc(i.obs) + '</i>' : ''); }).join('<br>') + '</div>'
+      + '<div class="o-btns"><button class="btn btn-green btn-sm" onclick="setStatus(\'' + o.id + '\',\'' + (o.status === 'novo' ? 'preparo' : 'pronto') + '\')">→ ' + (o.status === 'novo' ? 'Em preparo' : 'Pronto') + '</button></div></div>';
+  });
+  html += '<div class="note">💡 A cozinha vê só o que precisa preparar, na ordem de chegada. Quando o pedido fica pronto, toque em "Pronto" e ele vai para a coluna de Prontos no painel de Pedidos.</div>';
   box.innerHTML = html;
 }
-function toggleCoupon(code, on) { DB = AnitaClone.load(); var c = DB.coupons.find(function (x) { return x.code === code; }); if (c) { c.active = on; AnitaClone.save(DB); } }
-function delCoupon(code) { if (!confirm('Excluir o cupom ' + code + '?')) return; DB = AnitaClone.load(); DB.coupons = DB.coupons.filter(function (x) { return x.code !== code; }); AnitaClone.save(DB); reload(); }
-function couponForm() {
-  openModal('<h2>Novo cupom</h2>'
-    + '<label class="lbl">Código</label><input class="field" id="fcCode" placeholder="Ex.: NATAL15">'
-    + '<label class="lbl">Tipo de desconto</label><select class="field" id="fcType"><option value="percent">Porcentagem (%)</option><option value="fixed">Valor fixo (R$)</option></select>'
-    + '<label class="lbl">Valor</label><input class="field" id="fcValue" type="number" step="0.01" min="0" value="10">'
-    + '<label class="lbl">Pedido mínimo (R$)</label><input class="field" id="fcMin" type="number" step="0.01" min="0" value="30">'
-    + '<label class="lbl">Validade</label><input class="field" id="fcExp" type="date" value="2026-12-31">'
-    + '<label class="lbl">Descrição</label><input class="field" id="fcDesc" placeholder="Ex.: 10% OFF no Natal">'
-    + '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-red" style="flex:1" onclick="saveCoupon()">Criar cupom</button><button class="btn btn-outline" onclick="closeModal()">Cancelar</button></div>');
+
+/* ---------- ENTREGADORES ---------- */
+function renderDrivers(box) {
+  if (!DB.drivers) DB.drivers = [];
+  var html = '<h2 class="sec">🛵 Entregadores cadastrados</h2>';
+  html += DB.drivers.length ? '<table><tr><th>Nome</th><th>WhatsApp</th><th>Veículo</th><th>Ativo</th><th>Ações</th></tr>'
+    + DB.drivers.map(function (d) {
+        return '<tr><td><b>' + esc(d.name) + '</b></td><td>' + esc(d.phone) + '</td><td>' + esc(d.vehicle) + '</td>'
+          + '<td><label class="switch"><input type="checkbox" ' + (d.active ? 'checked' : '') + ' onchange="toggleDriver(\'' + d.id + '\',this.checked)"><span class="slider"></span></label></td>'
+          + '<td><button class="btn btn-outline btn-sm" onclick="delDriver(\'' + d.id + '\')">Excluir</button></td></tr>';
+      }).join('') + '</table>' : '<div class="empty">Nenhum entregador cadastrado.</div>';
+  html += '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><input class="field" style="margin-top:0;flex:1" id="dvName" placeholder="Nome do entregador"><input class="field" style="margin-top:0;flex:1" id="dvPhone" placeholder="WhatsApp"><input class="field" style="margin-top:0;flex:1" id="dvVehicle" placeholder="Veículo (ex.: Moto)"><button class="btn btn-red" onclick="saveDriver()">+ Cadastrar</button></div>';
+  html += '<div class="note">Os entregadores de exemplo acima são demonstração. Cadastre os entregadores reais da loja aqui — eles recebem os pedidos de entrega.</div>';
+  box.innerHTML = html;
 }
-function saveCoupon() {
-  var code = $('#fcCode').value.trim().toUpperCase();
-  if (!code) { alert('Informe o código do cupom.'); return; }
+function saveDriver() {
+  var name = ($('#dvName').value || '').trim(), phone = ($('#dvPhone').value || '').trim(), vehicle = ($('#dvVehicle').value || '').trim();
+  if (!name || !phone) { alert('Informe o nome e o WhatsApp do entregador.'); return; }
   DB = AnitaClone.load();
-  DB.coupons.push({ code: code, type: $('#fcType').value, value: parseFloat($('#fcValue').value) || 0, min: parseFloat($('#fcMin').value) || 0, expires: $('#fcExp').value, desc: $('#fcDesc').value.trim(), active: true });
-  AnitaClone.save(DB); closeModal(); reload();
+  if (!DB.drivers) DB.drivers = [];
+  DB.drivers.push({ id: 'drv-' + Date.now(), name: name, phone: phone, vehicle: vehicle || 'Moto', active: true });
+  AnitaClone.save(DB); reload();
+}
+function toggleDriver(id, on) { DB = AnitaClone.load(); var d = (DB.drivers || []).find(function (x) { return x.id === id; }); if (d) { d.active = on; AnitaClone.save(DB); } }
+function delDriver(id) { if (!confirm('Excluir este entregador?')) return; DB = AnitaClone.load(); DB.drivers = (DB.drivers || []).filter(function (x) { return x.id !== id; }); AnitaClone.save(DB); reload(); }
+
+/* ---------- CONVERSAS ---------- */
+function renderConversations(box) {
+  var convs = [
+    { ch: 'WhatsApp', ico: '💬', name: 'Ana Souza', msg: 'Oi! O meu pedido já saiu para entrega?', time: '13:02' },
+    { ch: 'Instagram', ico: '📸', name: '@carlos.henrique', msg: 'Vocês têm pizza vegetariana?', time: '12:40' },
+    { ch: 'Facebook', ico: '👍', name: 'Juliana Pereira', msg: 'Adorei o X-Tudo! Vou pedir de novo 😋', time: '11:15' }
+  ];
+  var html = '<h2 class="sec">💬 Conversas — WhatsApp, Instagram e Facebook</h2>';
+  convs.forEach(function (c) {
+    html += '<div class="ocard" style="margin-bottom:8px;cursor:default"><div class="o-top"><span>' + c.ico + ' ' + esc(c.name) + '</span><span class="tag tag-delivery">' + c.ch + '</span></div><div class="o-sub">“' + esc(c.msg) + '”<br>' + c.time + '</div></div>';
+  });
+  html += '<div class="note">💡 <b>Demonstração:</b> as conversas acima são exemplos. No painel real, o WhatsApp, o Instagram e o Facebook da loja ficam centralizados aqui — a equipe responde tudo num só lugar, sem trocar de aplicativo.</div>';
+  box.innerHTML = html;
 }
 
 /* ---------- MESAS ---------- */
@@ -396,7 +450,6 @@ function renderConfig(box) {
     + '<label class="lbl">WhatsApp (só números, com DDI — para o botão do cardápio)</label><input class="field" id="csWa" value="' + esc(s.whatsapp) + '">'
     + '<div class="grid2"><div><label class="lbl">Pedido mínimo (R$)</label><input class="field" id="csMin" type="number" step="0.01" value="' + s.minOrder + '"></div>'
     + '<div><label class="lbl">Entrega grátis acima de (R$)</label><input class="field" id="csFree" type="number" step="0.01" value="' + s.freeDeliveryAbove + '"></div></div>'
-    + '<div class="grid2"><div><label class="lbl">Desconto Pix online (%)</label><input class="field" id="csPix" type="number" step="1" value="' + s.pixDiscount + '"></div></div>'
     + '<h2 class="sec">Horário de funcionamento</h2>';
   days.forEach(function (d, i) {
     var h = s.hours[i];
@@ -412,6 +465,9 @@ function renderConfig(box) {
   html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmCardOnline" ' + (s.paymentMethods.cardOnline ? 'checked' : '') + '> Cartão online</label>';
   html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmCardDelivery" ' + (s.paymentMethods.cardDelivery ? 'checked' : '') + '> Cartão na entrega</label>';
   html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmCash" ' + (s.paymentMethods.cashDelivery ? 'checked' : '') + '> Dinheiro na entrega</label>';
+  html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmNupay" ' + (s.paymentMethods.nupay ? 'checked' : '') + '> NuPay</label>';
+  html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmGooglePay" ' + (s.paymentMethods.googlePay ? 'checked' : '') + '> Google Pay</label>';
+  html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmApplePay" ' + (s.paymentMethods.applePay ? 'checked' : '') + '> Apple Pay</label>';
   html += '<div style="display:flex;gap:8px;margin-top:20px"><button class="btn btn-red" style="flex:1" onclick="saveConfig()">Salvar configurações</button><button class="btn btn-outline" onclick="if(confirm(\'Apagar TODOS os dados de demonstração e voltar ao padrão?\')){AnitaClone.reset();reload();}">↺ Restaurar padrão</button></div>';
   box.innerHTML = html;
 }
@@ -426,7 +482,6 @@ function saveConfig() {
   s.whatsapp = $('#csWa').value.trim().replace(/\D/g, '');
   s.minOrder = parseFloat($('#csMin').value) || 0;
   s.freeDeliveryAbove = parseFloat($('#csFree').value) || 0;
-  s.pixDiscount = parseInt($('#csPix').value) || 0;
   for (var i = 0; i < 7; i++) {
     if ($('#hClosed' + i).checked) s.hours[i] = null;
     else s.hours[i] = { open: $('#hOpen' + i).value || '11:00', close: $('#hClose' + i).value || '23:00' };
@@ -434,7 +489,7 @@ function saveConfig() {
   s.deliveryFees = s.deliveryFees.map(function (f, i) {
     return { bairro: ($('#feeB' + i) ? $('#feeB' + i).value.trim() : f.bairro) || f.bairro, fee: parseFloat(($('#feeV' + i) ? $('#feeV' + i).value : f.fee)) || 0 };
   });
-  s.paymentMethods = { pix: $('#pmPix').checked, cardOnline: $('#pmCardOnline').checked, cardDelivery: $('#pmCardDelivery').checked, cashDelivery: $('#pmCash').checked };
+  s.paymentMethods = { pix: $('#pmPix').checked, cardOnline: $('#pmCardOnline').checked, cardDelivery: $('#pmCardDelivery').checked, cashDelivery: $('#pmCash').checked, nupay: $('#pmNupay').checked, googlePay: $('#pmGooglePay').checked, applePay: $('#pmApplePay').checked };
   AnitaClone.save(DB);
   alert('Configurações salvas! O cardápio do cliente já mostra os novos dados.');
   reload();

@@ -1,13 +1,19 @@
 // Dados compartilhados do clone Anota Aí — Lanche do Zé (loja fictícia)
 // Cliente (index.html) e Painel (admin.html) leem e escrevem no mesmo localStorage.
 (function () {
-  var KEY = 'anotaCloneV1';
+  var KEY = 'anotaCloneV2';
 
   function seed() {
     return {
       store: {
         name: 'Lanche do Zé',
-        slogan: 'Lanches, pizzas e porções',
+        slogan: 'Lanches artesanais feitos na hora',
+        about: 'O Lanche do Zé é uma lanchonete de bairro em Honório Gurgel. Aqui tudo é feito na hora: lanches artesanais, pizzas, porções, bebidas geladas e sobremesas. Peça pelo site ou pelo WhatsApp e receba em casa, quentinho.',
+        reviewList: [
+          { name: 'Mariana S.', text: 'O X-Tudo é o melhor da região, chega quentinho e rápido.' },
+          { name: 'Carlos H.', text: 'Pizza calabresa muito boa e preço justo. Virei cliente fiel.' },
+          { name: 'Juliana P.', text: 'Peço toda semana, o açaí é cremoso demais. Recomendo!' }
+        ],
         address: 'Rua das Palmeiras, 123 — Honório Gurgel, Rio de Janeiro/RJ',
         phone: '(21) 99999-0000',
         whatsapp: '5521999990000',
@@ -16,8 +22,7 @@
         deliveryTime: '30–45 min',
         minOrder: 15,
         freeDeliveryAbove: 50,
-        pixDiscount: 5, // % de desconto no Pix online
-        paymentMethods: { pix: true, cardOnline: true, cardDelivery: true, cashDelivery: true },
+        paymentMethods: { pix: true, cardOnline: true, cardDelivery: true, cashDelivery: true, nupay: true, googlePay: true, applePay: true },
         hours: { // 0=dom ... 6=sáb ; null = fechado
           0: { open: '18:00', close: '23:00' },
           1: { open: '11:00', close: '23:00' },
@@ -71,12 +76,12 @@
         { id: 'ad-ovo', name: 'Ovo', price: 2.5 },
         { id: 'ad-talheres', name: 'Talheres descartáveis', price: 0 }
       ],
-      coupons: [
-        { code: 'BEMVINDO10', type: 'percent', value: 10, min: 30, expires: '2026-12-31', active: true, desc: '10% OFF no primeiro pedido acima de R$ 30' },
-        { code: 'ZE5', type: 'fixed', value: 5, min: 20, expires: '2026-12-31', active: true, desc: 'R$ 5 OFF em pedidos acima de R$ 20' }
-      ],
       orders: [], // {id, number, createdAt, customer{name,phone}, type:'delivery'|'pickup', address{...}, items[{itemId,name,price,qty,addons[],obs}], subtotal, discount, deliveryFee, total, payment, changeFor, scheduled, status, history[]}
       nextOrderNumber: 1001,
+      drivers: [ // entregadores de exemplo — demonstração
+        { id: 'drv-1', name: 'João Entregador', phone: '(21) 98888-1111', vehicle: 'Moto — Honda CG 160', active: true },
+        { id: 'drv-2', name: 'Maria Entregadora', phone: '(21) 97777-2222', vehicle: 'Bike', active: true }
+      ],
       tables: [
         { id: 'mesa-1', name: 'Mesa 1', status: 'livre', items: [] },
         { id: 'mesa-2', name: 'Mesa 2', status: 'livre', items: [] },
