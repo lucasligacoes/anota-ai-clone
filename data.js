@@ -24,13 +24,14 @@
         deliveryModes: { delivery: true, pickup: true, dineIn: false },
         deliveryRadiusKm: 0, // 0 = entrega só por bairro; maior que 0 = raio em km
         unavailablePeriods: [], // {title, desc, start: 'AAAA-MM-DD', end: 'AAAA-MM-DD'}
-        sounds: true, printOnNewOrder: false, robotEnabled: true,
+        sounds: true, printOnNewOrder: false, robotEnabled: true, voiceAnnounce: true,
+        pixKey: '', pixKeyType: 'aleatoria', ifoodUrl: '', // chave Pix real da loja (o Pix do pedido é gerado com ela) + link do iFood (só referência — não há importação automática)
         primaryColor: '#e63946',
         welcomeMsg: 'Olá! Seja bem-vindo(a)! Faça seu pedido por aqui 👇',
         closedMsg: 'No momento estamos fechados. Volte no nosso horário de funcionamento!',
         minOrder: 15,
         freeDeliveryAbove: 50,
-        paymentMethods: { pix: true, cardOnline: true, cardDelivery: true, cashDelivery: true, nupay: true, googlePay: true, applePay: true },
+        paymentMethods: { pix: true, cardOnline: false, cardDelivery: true, cashDelivery: true, nupay: false, googlePay: false, applePay: false },
         hours: { // 0=dom ... 6=sáb ; null = fechado
           0: { open: '18:00', close: '23:00' },
           1: { open: '11:00', close: '23:00' },
@@ -84,12 +85,10 @@
         { id: 'ad-ovo', name: 'Ovo', price: 2.5 },
         { id: 'ad-talheres', name: 'Talheres descartáveis', price: 0 }
       ],
-      orders: [], // {id, number, createdAt, customer{name,phone}, type:'delivery'|'pickup', address{...}, items[{itemId,name,price,qty,addons[],obs}], subtotal, discount, deliveryFee, total, payment, changeFor, scheduled, status, history[]}
+      orders: [],
+      abandoned: [], // carrinhos abandonados com contato {id, name, phone, wa, items, total, at} // {id, number, createdAt, customer{name,phone}, type:'delivery'|'pickup', address{...}, items[{itemId,name,price,qty,addons[],obs}], subtotal, discount, deliveryFee, total, payment, changeFor, scheduled, status, history[]}
       nextOrderNumber: 1001,
-      drivers: [ // entregadores de exemplo — demonstração
-        { id: 'drv-1', name: 'João Entregador', phone: '(21) 98888-1111', vehicle: 'Moto — Honda CG 160', active: true },
-        { id: 'drv-2', name: 'Maria Entregadora', phone: '(21) 97777-2222', vehicle: 'Bike', active: true }
-      ],
+      drivers: [], // entregadores da loja (cadastrar no painel)
       tables: [
         { id: 'mesa-1', name: 'Mesa 1', status: 'livre', items: [] },
         { id: 'mesa-2', name: 'Mesa 2', status: 'livre', items: [] },
@@ -102,16 +101,45 @@
     };
   }
 
+  function migrate(d) {
+    if (!d) return seed();
+    if (!d.store) d.store = {};
+    var s = d.store;
+    if (s.pixKey == null) s.pixKey = '';
+    if (s.pixKeyType == null) s.pixKeyType = 'aleatoria';
+    if (s.ifoodUrl == null) s.ifoodUrl = '';
+    if (s.sounds == null) s.sounds = true;
+    if (s.voiceAnnounce == null) s.voiceAnnounce = true;
+    if (s.printOnNewOrder == null) s.printOnNewOrder = false;
+    if (s.robotEnabled == null) s.robotEnabled = true;
+    if (!Array.isArray(d.abandoned)) d.abandoned = [];
+    if (!d.recoverySent) d.recoverySent = {};
+    // pagamento online (cartão online, NuPay, Google Pay, Apple Pay) precisa
+    // de provedor de pagamento e não funciona num site sem servidor: desliga
+    // em dados antigos para o robô/checkout nunca oferecerem o que não existe.
+    if (s.paymentMethods) { s.paymentMethods.cardOnline = false; s.paymentMethods.nupay = false;
+      s.paymentMethods.googlePay = false; s.paymentMethods.applePay = false; }
+    if (!Array.isArray(d.drivers)) d.drivers = [];
+    return d;
+  }
   function load() {
     try {
       var raw = localStorage.getItem(KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) { var d = migrate(JSON.parse(raw)); save(d); return d; }
     } catch (e) {}
-    var d = seed();
-    save(d);
+    var d2 = seed();
+    save(d2);
+    return d2;
+  }
+  function save(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} try { if (window.AnitaBackend) AnitaBackend.pushState(d); } catch (e) {} }
+  // Substitui os dados locais pelos que vieram do servidor (tempo real).
+  // Escreve direto no localStorage — NÃO chama save(), para não reenviar
+  // de volta ao servidor o que acabou de chegar dele.
+  function applyRemote(d) {
+    d = migrate(d);
+    try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
     return d;
   }
-  function save(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
   function reset() { localStorage.removeItem(KEY); return load(); }
 
   function brl(v) { return 'R$ ' + Number(v).toFixed(2).replace('.', ','); }
@@ -131,5 +159,5 @@
     return { open: false, label: 'Fechado · abre amanhã às ' + (store.hours[(now.getDay() + 1) % 7] ? store.hours[(now.getDay() + 1) % 7].open : '—') };
   }
 
-  window.AnitaClone = { load: load, save: save, reset: reset, brl: brl, isOpen: isOpen, KEY: KEY };
+  window.AnitaClone = { load: load, save: save, reset: reset, brl: brl, isOpen: isOpen, KEY: KEY, applyRemote: applyRemote };
 })();

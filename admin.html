@@ -6,6 +6,8 @@
 <title>Painel — Lanche do Zé</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍔</text></svg>">
 <script src="data.js"></script>
+<script src="supabase-config.js"></script>
+<script src="backend.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body { font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; background: #f1f5f9; color: #1e293b; }
@@ -90,6 +92,26 @@
 var DB = AnitaClone.load();
 var view = 'dashboard';
 var loggedIn = sessionStorage.getItem('anotaAdmin') === '1';
+/* ---------- SERVIDOR (nuvem) ---------- */
+/* Se o supabase-config.js estiver preenchido, o painel conecta no servidor:
+   os pedidos chegam sozinhos, em tempo real, em qualquer aparelho.
+   Sem configuração, funciona só neste aparelho (modo offline). */
+if (window.AnitaBackend) AnitaBackend.init({
+  onRemote: function () {
+    var seen = {};
+    DB.orders.forEach(function (o) { seen[o.id] = true; });
+    DB = AnitaClone.load();
+    var fresh = DB.orders.filter(function (o) { return o.status === 'novo' && !seen[o.id]; });
+    if (fresh.length) {
+      if (DB.store.sounds !== false) beep();
+      speakOrder(fresh[0]);
+      if (DB.store.printOnNewOrder) printOrder(fresh[0].id);
+    }
+    // Atualiza o contador do verificador para não apitar 2 vezes o mesmo pedido.
+    lastNovoCount = DB.orders.filter(function (o) { return o.status === 'novo'; }).length;
+    reload();
+  }
+}).then(function () { if (loggedIn) render(); });
 function $(s) { return document.querySelector(s); }
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function money(v) { return AnitaClone.brl(v); }
@@ -100,6 +122,7 @@ function statusLabel(s) {
   return { novo: 'Novo', preparo: 'Em preparo', pronto: 'Pronto', caminho: 'A caminho', entregue: 'Entregue', cancelado: 'Cancelado' }[s] || s;
 }
 function nextStatus(s) { return { novo: 'preparo', preparo: 'pronto', pronto: 'caminho', caminho: 'entregue' }[s] || null; }
+function payLabelAdmin(p) { return { pix: 'Pix', cardDelivery: 'Cartão na entrega', cashDelivery: 'Dinheiro na entrega' }[p] || p; }
 
 /* ---------- LOGIN ---------- */
 function render() {
@@ -114,14 +137,18 @@ function render() {
   }
   var tabs = [['dashboard', '📊 Dashboard'], ['pedidos', '🧾 Pedidos'], ['cardapio', '🍔 Cardápio'], ['cozinha', '👨‍🍳 Cozinha'], ['mesas', '🪑 Mesas'], ['entregadores', '🛵 Entregadores'], ['conversas', '💬 Conversas'], ['recuperador', '🔄 Recuperador'], ['clientes', '👥 Clientes'], ['config', '⚙️ Configurações']];
   var html = '<div class="topbar"><b>🍔 Lanche do Zé</b><span class="sub">Painel do restaurante</span><span class="spacer"></span>'
+    + '<span style="font-size:12px" id="srvStatus"></span>'
     + '<span style="font-size:13px">Pedidos de hoje: <b id="todayCount"></b></span>'
     + '<a href="index.html" target="_blank">Ver cardápio</a><a href="#" onclick="doLogout();return false">Sair</a></div>';
   html += '<div class="tabs">' + tabs.map(function (t) { return '<button class="tab ' + (view === t[0] ? 'active' : '') + '" onclick="go(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('') + '</div>';
   html += '<div class="wrap" id="viewBox"></div>';
   $('#app').innerHTML = html;
   renderView();
+  startOrderWatcher();
   var today = DB.orders.filter(function (o) { return new Date(o.createdAt).toDateString() === new Date().toDateString(); }).length;
   var tc = $('#todayCount'); if (tc) tc.textContent = today;
+  var srv = $('#srvStatus');
+  if (srv && window.AnitaBackend) { var st = AnitaBackend.getStatus(); srv.textContent = st.mode === 'online' ? '☁️ Online' : '☁️ Só neste aparelho'; }
 }
 function go(v) { view = v; render(); }
 function doLogin() {
@@ -130,6 +157,88 @@ function doLogin() {
   else $('#loginErr').textContent = 'Usuário ou senha incorretos.';
 }
 function doLogout() { sessionStorage.removeItem('anotaAdmin'); loggedIn = false; render(); }
+/* ---------- AVISO DE PEDIDO NOVO (som + impressão) ---------- */
+var lastNovoCount = null;
+var orderWatcherOn = false;
+function beep() {
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var ctx = new AC();
+    [0, 0.3].forEach(function (d) {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + d);
+      g.gain.exponentialRampToValueAtTime(0.4, ctx.currentTime + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + d + 0.25);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(ctx.currentTime + d); o.stop(ctx.currentTime + d + 0.3);
+    });
+  } catch (e) {}
+}
+/* ---------- VOZ FALANDO OS PEDIDOS ---------- */
+/* Quando chega um pedido novo, o painel FALA o pedido em voz alta em
+   português (voz do próprio navegador — não precisa de arquivo de áudio
+   nem de servidor). Ex.: "Novo pedido! Dois X-burger, uma Coca. Total
+   trinta e oito reais e oitenta centavos."
+   Liga/desliga em Configurações > "Voz falando os pedidos" (padrão: ligada).
+   Não faz nada se o navegador não tiver voz (o site continua normal). */
+function numPt(n) {
+  var u = ['zero', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+  var d = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+  n = Math.round(n);
+  if (n < 0) return 'menos ' + numPt(-n);
+  if (n < 20) return u[n];
+  if (n < 100) { var t = Math.floor(n / 10), r = n % 10; return r ? d[t] + ' e ' + u[r] : d[t]; }
+  if (n < 1000) { var c = Math.floor(n / 100), rest = n % 100; var s = c === 1 ? 'cento' : u[c] + 'centos'; return rest ? s + ' e ' + numPt(rest) : s; }
+  return String(n);
+}
+function moneyPt(v) {
+  v = Number(v) || 0;
+  var r = Math.floor(v), c = Math.round((v - r) * 100);
+  var s = numPt(r) + (r === 1 ? ' real' : ' reais');
+  if (c) s += ' e ' + numPt(c) + (c === 1 ? ' centavo' : ' centavos');
+  return s;
+}
+function qtyPt(q) { return q === 1 ? 'um' : (q === 2 ? 'dois' : numPt(q)); }
+function speakOrder(order) {
+  try {
+    if (!order) return;
+    if (DB.store.voiceAnnounce === false) return; // desligado nas configurações
+    if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+    var parts = (order.items || []).map(function (i) { return qtyPt(i.qty) + ' ' + i.name; });
+    var text = 'Novo pedido! ' + (parts.length ? parts.join(', ') + '. ' : '') + 'Total ' + moneyPt(order.total) + '.';
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'pt-BR';
+    var vs = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+    var v = null;
+    for (var i = 0; i < vs.length; i++) { if ((vs[i].lang || '').toLowerCase().indexOf('pt-br') === 0) { v = vs[i]; break; } }
+    if (v) u.voice = v;
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function checkNewOrders() {
+  if (!loggedIn) return;
+  DB = AnitaClone.load();
+  var novos = DB.orders.filter(function (o) { return o.status === 'novo'; });
+  if (lastNovoCount === null) { lastNovoCount = novos.length; return; }
+  if (novos.length > lastNovoCount) {
+    var fresh = novos.slice().sort(function (a, b) { return new Date(b.createdAt) - new Date(a.createdAt); })[0];
+    if (DB.store.sounds !== false) beep();
+    speakOrder(fresh);
+    if (DB.store.printOnNewOrder && fresh) printOrder(fresh.id);
+    lastNovoCount = novos.length;
+    renderView();
+  } else lastNovoCount = novos.length;
+}
+function startOrderWatcher() {
+  if (orderWatcherOn) return;
+  orderWatcherOn = true;
+  lastNovoCount = null;
+  setInterval(checkNewOrders, 15000);
+}
+
 
 function renderView() {
   var box = $('#viewBox'); if (!box) return;
@@ -166,13 +275,13 @@ function renderDashboard(box) {
       }).join('') + '</table>' : '<div class="empty">Nenhum pedido ainda. Faça um pedido de teste no cardápio do cliente.</div>')
     + '<h2 class="sec">Vendas por dia (últimos 7 dias)</h2>'
     + (dayRows ? '<table><tr><th>Dia</th><th>Faturamento</th></tr>' + dayRows + '</table>' : '<div class="empty">Sem vendas registradas ainda.</div>')
-    + '<div class="note">💡 <b>Dica:</b> faça um pedido de teste no <a href="index.html" target="_blank" style="color:#e63946;font-weight:700">cardápio do cliente</a> — ele aparece aqui no painel na hora, na coluna "Novo".</div>';
+    + '<div class="note">💡 <b>Como os pedidos chegam:</b> quando o cliente finaliza o pedido no cardápio, ele envia o pedido no WhatsApp da loja — é por lá que você recebe. Os pedidos feitos neste aparelho aparecem aqui no painel na hora, na coluna "Novo". Pedidos que chegaram no WhatsApp podem ser registrados na aba Pedidos ("Registrar pedido do WhatsApp").</div>';
 }
 
 /* ---------- PEDIDOS (kanban) ---------- */
 function renderOrders(box) {
   var cols = [['novo', '🆕 Novos'], ['preparo', '👨‍🍳 Em preparo'], ['pronto', '✅ Prontos'], ['caminho', '🛵 A caminho'], ['entregue', '📦 Entregues'], ['cancelado', '❌ Cancelados']];
-  var html = '<div class="kanban">';
+  var html = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn btn-green" onclick="waOrderForm()">📲 Registrar pedido do WhatsApp</button></div><div class="kanban">';
   cols.forEach(function (c) {
     var list = DB.orders.filter(function (o) { return o.status === c[0]; });
     html += '<div class="col"><h3>' + c[1] + ' <span>' + list.length + '</span></h3>';
@@ -181,7 +290,7 @@ function renderOrders(box) {
       html += '<div class="ocard" onclick="orderDetail(\'' + o.id + '\')"><div class="o-top"><span>#' + o.number + '</span><span class="tag ' + (o.type === 'delivery' ? 'tag-delivery' : 'tag-pickup') + '">' + (o.type === 'delivery' ? '🛵 Entrega' : '🏃 Retirada') + '</span></div>'
         + '<div class="o-sub">' + esc(o.customer.name) + ' · ' + esc(o.customer.phone) + '<br>' + o.items.map(function (i) { return i.qty + 'x ' + esc(i.name); }).join(', ')
         + (o.address ? '<br>📍 ' + esc(o.address.rua) + ', ' + esc(o.address.num) + ' — ' + esc(o.address.bairro) : '')
-        + '<br>💳 ' + ({ pix: 'Pix', cardOnline: 'Cartão online', cardDelivery: 'Cartão na entrega', cashDelivery: 'Dinheiro' }[o.payment] || o.payment)
+        + '<br>💳 ' + payLabelAdmin(o.payment)
         + (o.scheduled ? '<br>📅 Agendado: ' + esc(o.scheduled.replace('T', ' ')) : '')
         + '</div><div class="o-total">' + money(o.total) + '</div><div class="o-btns" onclick="event.stopPropagation()">';
       var nx = nextStatus(o.status);
@@ -201,6 +310,44 @@ function setStatus(id, st) {
   o.status = st; o.history.push({ status: st, at: new Date().toISOString() });
   AnitaClone.save(DB); reload();
 }
+function waOrderForm() {
+  openModal('<h2>Registrar pedido do WhatsApp</h2><p style="font-size:13.5px;color:#64748b;line-height:1.5;margin-top:6px">Cole aqui a mensagem do pedido que chegou no WhatsApp da loja. O painel lê o cliente, os itens e o total e coloca o pedido na coluna "Novo".</p><label class="lbl">Mensagem do pedido</label><textarea class="field" id="waOrderText" style="min-height:160px" placeholder="Ex.:&#10;Novo pedido #1005&#10;2x X-Tudo — R$ 59,80&#10;1x Refrigerante — R$ 5,90&#10;Total: R$ 65,70&#10;Cliente: Maria (21999990000)"></textarea><div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-green" style="flex:1" onclick="saveWaOrder()">Registrar pedido</button><button class="btn btn-outline" onclick="closeModal()">Cancelar</button></div>');
+}
+function parseWaOrder(text) {
+  var lines = text.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+  var o = { name: '', phone: '', wa: '', items: [], total: 0, subtotal: 0, fee: 0, payment: 'pix', type: 'delivery', address: null, obs: '' };
+  lines.forEach(function (ln) {
+    var m;
+    if ((m = ln.match(/cliente:\s*(.+?)(?:\s*\((\d[\d\s\-\(\)]{7,})\))?$/i))) { o.name = m[1].trim(); if (m[2]) o.phone = m[2].trim(); return; }
+    if ((m = ln.match(/(\d+)x\s+(.+?)\s*[—\-]\s*R\$\s*([\d\.,]+)/))) { var q = parseInt(m[1]), nm = m[2].trim(), pr = parseFloat(m[3].replace(/\./g, '').replace(',', '.')); o.items.push({ itemId: '', name: nm, price: pr / q, qty: q, addons: [], obs: '' }); return; }
+    if ((m = ln.match(/total:\s*R\$\s*([\d\.,]+)/i))) { o.total = parseFloat(m[1].replace(/\./g, '').replace(',', '.')); return; }
+    if ((m = ln.match(/subtotal:\s*R\$\s*([\d\.,]+)/i))) { o.subtotal = parseFloat(m[1].replace(/\./g, '').replace(',', '.')); return; }
+    if ((m = ln.match(/taxa de entrega:\s*R\$\s*([\d\.,]+)/i))) { o.fee = parseFloat(m[1].replace(/\./g, '').replace(',', '.')); return; }
+    if ((m = ln.match(/endereço:\s*(.+)$/i))) { o.address = { rua: m[1], num: '', comp: '', bairro: '', ref: '' }; return; }
+    if ((m = ln.match(/pagamento:\s*(.+)$/i))) { var p = m[1].toLowerCase(); o.payment = p.indexOf('dinheiro') >= 0 ? 'cashDelivery' : (p.indexOf('cartão') >= 0 ? 'cardDelivery' : 'pix'); return; }
+  });
+  if (!o.name) { var first = lines[0] || ''; var nm = first.replace(/[*#]/g, '').trim(); if (nm && !/pedido/i.test(nm)) o.name = nm; }
+  if (!o.phone) { var ph = text.match(/\(?\d{2}\)?\s*\d{4,5}[\s\-]?\d{4}/); if (ph) o.phone = ph[0]; }
+  if (!o.total && o.items.length) o.total = o.items.reduce(function (s, i) { return s + i.price * i.qty; }, 0) + o.fee;
+  if (!o.subtotal) o.subtotal = o.items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+  if (o.phone) { var d = o.phone.replace(/\D/g, ''); o.wa = d.length <= 11 ? '55' + d : d; }
+  return o;
+}
+function saveWaOrder() {
+  var text = ($('#waOrderText') || {}).value || '';
+  if (!text.trim()) { alert('Cole a mensagem do pedido.'); return; }
+  var p = parseWaOrder(text);
+  DB = AnitaClone.load();
+  var order = { id: 'ord-' + Date.now(), number: DB.nextOrderNumber++, createdAt: new Date().toISOString(), customer: { name: p.name || 'Cliente do WhatsApp', phone: p.phone || '' }, type: p.type, address: p.address, items: p.items.length ? p.items : [{ itemId: '', name: 'Pedido do WhatsApp (ver mensagem original)', price: p.total, qty: 1, addons: [], obs: '' }], subtotal: p.subtotal, discount: 0, deliveryFee: p.fee, total: p.total, payment: p.payment, changeFor: '', obs: 'Registrado do WhatsApp. Mensagem original:\n' + text, scheduled: null, status: 'novo', history: [{ status: 'novo', at: new Date().toISOString() }] };
+  DB.orders.unshift(order);
+  AnitaClone.save(DB);
+  if (window.AnitaBackend) AnitaBackend.syncOrder(order);
+  speakOrder(order);
+  closeModal(); reload();
+  alert('Pedido #' + order.number + ' registrado na coluna "Novo".');
+}
+
+
 function orderDetail(id) {
   DB = AnitaClone.load();
   var o = DB.orders.find(function (x) { return x.id === id; });
@@ -208,7 +355,7 @@ function orderDetail(id) {
   var html = '<h2>Pedido #' + o.number + ' — ' + statusLabel(o.status) + '</h2>'
     + '<p style="font-size:13.5px;color:#64748b;line-height:1.6">' + new Date(o.createdAt).toLocaleString('pt-BR') + '<br><b>' + esc(o.customer.name) + '</b> · ' + esc(o.customer.phone) + '<br>'
     + (o.type === 'delivery' ? '🛵 Entrega' : '🏃 Retirada') + (o.address ? ' · ' + esc(o.address.rua) + ', ' + esc(o.address.num) + (o.address.comp ? ' — ' + esc(o.address.comp) : '') + ' — ' + esc(o.address.bairro) + (o.address.ref ? ' (' + esc(o.address.ref) + ')' : '') : '')
-    + '<br>💳 ' + ({ pix: 'Pix online', cardOnline: 'Cartão online', cardDelivery: 'Cartão na entrega', cashDelivery: 'Dinheiro na entrega' }[o.payment] || o.payment)
+    + '<br>💳 ' + payLabelAdmin(o.payment)
     + (o.changeFor ? ' · Troco para ' + esc(o.changeFor) : '')
     + (o.scheduled ? '<br>📅 Agendado: ' + esc(o.scheduled.replace('T', ' ')) : '')
     + (o.obs ? '<br>📝 Obs.: ' + esc(o.obs) : '') + '</p>'
@@ -261,6 +408,12 @@ function renderMenu(box) {
   html += '</table>';
   html += '<div style="display:flex;gap:8px;margin-top:10px"><input class="field" style="margin-top:0;flex:2" id="adName" placeholder="Nome do adicional (ex.: Bacon extra)"><input class="field" style="margin-top:0;width:120px" id="adPrice" type="number" step="0.01" min="0" placeholder="Preço R$"><button class="btn btn-red" onclick="saveAddon()">+ Adicionar</button></div>';
   html += '<div class="note">Os adicionais aparecem no detalhe do item, no cardápio do cliente.</div>';
+  html += '<h2 class="sec">📋 Cadastrar itens em massa</h2>'
+    + '<p style="font-size:13.5px;color:#475569;line-height:1.6">Cole uma lista de itens, um por linha, no formato <b>Nome — R$ 12,90</b> (ou <b>Nome | 12,90 | descrição</b>). Serve para cadastrar o cardápio do iFood de uma vez: copie os pratos e preços de lá e cole aqui.</p>'
+    + '<label class="lbl">Categoria dos novos itens</label><select class="field" id="bulkCat">' + DB.categories.map(function (c) { return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('') + '</select>'
+    + '<label class="lbl">Lista de itens</label><textarea class="field" id="bulkList" style="min-height:120px" placeholder="X-Tudo — R$ 29,90&#10;Pizza Calabresa — R$ 44,90&#10;Refrigerante Lata — R$ 5,90"></textarea>'
+    + '<div id="bulkResult" style="font-size:13.5px;margin-top:8px"></div>'
+    + '<button class="btn btn-red" style="margin-top:10px" onclick="bulkAddItems()">+ Cadastrar todos os itens da lista</button>';
   box.innerHTML = html;
 }
 function saveAddon() {
@@ -272,6 +425,34 @@ function saveAddon() {
   AnitaClone.save(DB); reload();
 }
 function delAddon(id) { if (!confirm('Excluir este adicional?')) return; DB = AnitaClone.load(); DB.addons = DB.addons.filter(function (x) { return x.id !== id; }); AnitaClone.save(DB); reload(); }
+function parseBulkLine(line) {
+  var s = line.trim(); if (!s) return null;
+  var m = s.match(/^(.+?)\s*\|\s*([\d\.,]+)\s*\|\s*(.*)$/);
+  if (m) return { name: m[1].trim(), price: parseFloat(m[2].replace(/\./g, '').replace(',', '.')), desc: (m[3] || '').trim() };
+  m = s.match(/^(.+?)\s*[—\-–]\s*R\$\s*([\d\.,]+)\s*(?:\|\s*(.*))?$/);
+  if (m) return { name: m[1].trim(), price: parseFloat(m[2].replace(/\./g, '').replace(',', '.')), desc: (m[3] || '').trim() };
+  m = s.match(/^(.+?)\s+R\$\s*([\d\.,]+)$/);
+  if (m) return { name: m[1].trim(), price: parseFloat(m[2].replace(/\./g, '').replace(',', '.')), desc: '' };
+  return null;
+}
+function bulkAddItems() {
+  var cat = $('#bulkCat').value;
+  var lines = ($('#bulkList').value || '').split('\n');
+  var added = 0, skipped = [];
+  DB = AnitaClone.load();
+  var defImg = (DB.items[0] || {}).img || '';
+  lines.forEach(function (ln) {
+    if (!ln.trim()) return;
+    var p = parseBulkLine(ln);
+    if (!p || !p.name || !(p.price > 0)) { skipped.push(ln.trim()); return; }
+    DB.items.push({ id: 'item-' + Date.now() + '-' + added, cat: cat, name: p.name, desc: p.desc || '', price: p.price, img: defImg, available: true, badges: [], availMode: 'sempre', availHours: null });
+    added++;
+  });
+  AnitaClone.save(DB);
+  $('#bulkResult').innerHTML = added ? ('<b style="color:#166534">' + added + ' item(ns) cadastrado(s) na categoria.</b>' + (skipped.length ? ' Não entendi estas linhas: ' + skipped.map(function (s) { return esc(s); }).join(' · ') : '')) : 'Nenhum item entendido. Use o formato: Nome — R$ 12,90 (um por linha).';
+  if (added) reload();
+}
+
 function toggleAvail(id, on) { DB = AnitaClone.load(); var it = DB.items.find(function (x) { return x.id === id; }); if (it) { it.available = on; AnitaClone.save(DB); } }
 function delItem(id) { if (!confirm('Excluir este item do cardápio?')) return; DB = AnitaClone.load(); DB.items = DB.items.filter(function (x) { return x.id !== id; }); AnitaClone.save(DB); reload(); }
 function moveCat(i, dir) { DB = AnitaClone.load(); var j = i + dir; if (j < 0 || j >= DB.categories.length) return; var t = DB.categories[i]; DB.categories[i] = DB.categories[j]; DB.categories[j] = t; AnitaClone.save(DB); reload(); }
@@ -372,7 +553,7 @@ function renderDrivers(box) {
           + '<td><button class="btn btn-outline btn-sm" onclick="delDriver(\'' + d.id + '\')">Excluir</button></td></tr>';
       }).join('') + '</table>' : '<div class="empty">Nenhum entregador cadastrado.</div>';
   html += '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><input class="field" style="margin-top:0;flex:1" id="dvName" placeholder="Nome do entregador"><input class="field" style="margin-top:0;flex:1" id="dvPhone" placeholder="WhatsApp"><input class="field" style="margin-top:0;flex:1" id="dvVehicle" placeholder="Veículo (ex.: Moto)"><button class="btn btn-red" onclick="saveDriver()">+ Cadastrar</button></div>';
-  html += '<div class="note">Os entregadores de exemplo acima são demonstração. Cadastre os entregadores reais da loja aqui — eles recebem os pedidos de entrega.</div>';
+  html += '<div class="note">Cadastre os entregadores da loja aqui para organizar as entregas. Os pedidos prontos ficam na aba Pedidos, na coluna "Prontos".</div>';
   box.innerHTML = html;
 }
 function saveDriver() {
@@ -397,33 +578,64 @@ function renderConversations(box) {
   convs.forEach(function (c) {
     html += '<div class="ocard" style="margin-bottom:8px;cursor:default"><div class="o-top"><span>' + c.ico + ' ' + esc(c.name) + '</span><span class="tag tag-delivery">' + c.ch + '</span></div><div class="o-sub">“' + esc(c.msg) + '”<br>' + c.time + '</div></div>';
   });
-  html += '<div class="note">💡 <b>Demonstração:</b> as conversas acima são exemplos. No painel real, o WhatsApp, o Instagram e o Facebook da loja ficam centralizados aqui — a equipe responde tudo num só lugar, sem trocar de aplicativo.</div>';
+  html += '<a class="btn btn-green btn-block" style="display:block;text-align:center;margin-top:12px" href="https://wa.me/' + DB.store.whatsapp + '" target="_blank">💬 Abrir o WhatsApp da loja</a>';
+  html += '<div class="note">💡 As conversas acima são exemplos. Centralizar WhatsApp, Instagram e Facebook num só painel precisa de integração com cada rede — não funciona num site sem servidor. O botão acima abre o WhatsApp da loja de verdade.</div>';
   box.innerHTML = html;
 }
 
 /* ---------- RECUPERADOR DE VENDAS ---------- */
-// Listas de exemplo (fictícias, demonstração). No painel real, os carrinhos
-// abandonados e os clientes sumidos aparecem aqui sozinhos, com dados de verdade.
-var RECOVERY_ABANDONED = [
-  { id: 'rec-a1', name: 'Ana Souza', phone: '(21) 98888-3333', wa: '5521988883333', items: '1x X-Tudo + 1x Refrigerante Lata 350ml', total: 35.80, when: 'há 2 horas', msg: 'Oi Ana! Aqui é do Lanche do Zé 😊 Vi que você montou um pedido com X-Tudo e refrigerante mas não finalizou. Tá tudo certo? Se quiser, é só abrir o cardápio e finalizar — seu pedido fica pronto rapidinho!' },
-  { id: 'rec-a2', name: 'Carlos Henrique', phone: '(21) 97777-4444', wa: '5521977774444', items: '2x Pizza Calabresa', total: 89.80, when: 'há 5 horas', msg: 'Oi Carlos! Aqui é do Lanche do Zé 😊 Você deixou 2 pizzas calabresa na sacola e não finalizou o pedido. Ainda tá com vontade? É só voltar no cardápio e confirmar — a gente prepara na hora!' },
-  { id: 'rec-a3', name: 'Juliana Pereira', phone: '(21) 96666-5555', wa: '5521966665555', items: '1x Açaí 500ml + 1x Milkshake 400ml', total: 34.80, when: 'ontem', msg: 'Oi Juliana! Aqui é do Lanche do Zé 😊 Vi que você montou um pedido com açaí e milkshake mas não finalizou. Quer que eu te mande o cardápio de novo? É só pedir por aqui!' }
-];
-var RECOVERY_INACTIVE = [
-  { id: 'rec-i1', name: 'Roberto Lima', phone: '(21) 95555-6666', wa: '5521955556666', days: 42, spent: 132.50, msg: 'Oi Roberto! Sentimos sua falta aqui no Lanche do Zé 😊 Faz 42 dias desde o seu último pedido. O cardápio continua o mesmo de sempre, com aquele X-Tudo que você gosta. Que tal pedir hoje?' },
-  { id: 'rec-i2', name: 'Fernanda Alves', phone: '(21) 94444-7777', wa: '5521944447777', days: 35, spent: 89.70, msg: 'Oi Fernanda! Sentimos sua falta aqui no Lanche do Zé 😊 Faz 35 dias desde o seu último pedido. A pizza calabresa continua saindo quentinha — pede hoje pelo site?' },
-  { id: 'rec-i3', name: 'Marcos Vieira', phone: '(21) 93333-8888', wa: '5521933338888', days: 61, spent: 215.40, msg: 'Oi Marcos! Sentimos sua falta aqui no Lanche do Zé 😊 Faz 61 dias desde o seu último pedido. Você é um dos nossos melhores clientes — volta a pedir com a gente?' }
-];
+/* ---------- RECUPERADOR DE VENDAS (dados reais) ---------- */
+// Carrinhos abandonados: salvos quando o cliente preenche nome e WhatsApp
+// no checkout e não finaliza o pedido (DB.abandoned).
+// Clientes sumidos: calculados dos pedidos registrados (último pedido há 30+ dias).
+function recoveryAbandoned() {
+  DB = AnitaClone.load();
+  return (DB.abandoned || []).map(function (a) {
+    return { id: a.id, name: a.name, phone: a.phone, wa: a.wa, items: a.items, total: a.total, when: relTime(a.at), msg: 'Oi ' + a.name.split(' ')[0] + '! Aqui é do ' + DB.store.name + ' 😊 Vi que você montou um pedido com ' + a.items + ' mas não finalizou. Tá tudo certo? Se quiser, é só abrir o cardápio e finalizar — seu pedido fica pronto rapidinho!' };
+  });
+}
+function recoveryInactive() {
+  DB = AnitaClone.load();
+  var map = {};
+  DB.orders.forEach(function (o) {
+    var k = (o.customer.phone || '').replace(/\D/g, '') || o.customer.name;
+    if (!map[k]) map[k] = { name: o.customer.name, phone: o.customer.phone, last: o.createdAt, spent: 0 };
+    map[k].spent += o.total;
+    if (o.createdAt > map[k].last) map[k].last = o.createdAt;
+  });
+  var now = Date.now();
+  return Object.keys(map).map(function (k) { return map[k]; }).filter(function (c) {
+    return (now - new Date(c.last).getTime()) >= 30 * 24 * 3600 * 1000;
+  }).map(function (c) {
+    var days = Math.floor((now - new Date(c.last).getTime()) / (24 * 3600 * 1000));
+    var wa = (c.phone || '').replace(/\D/g, '');
+    return { id: 'rec-i-' + (wa || c.name), name: c.name, phone: c.phone, wa: (wa && wa.length <= 11) ? '55' + wa : wa, days: days, spent: c.spent, msg: 'Oi ' + c.name.split(' ')[0] + '! Sentimos sua falta aqui no ' + DB.store.name + ' 😊 Faz ' + days + ' dias desde o seu último pedido. Que tal pedir hoje pelo site?' };
+  }).sort(function (a, b) { return b.days - a.days; });
+}
+function relTime(iso) {
+  var ms = Date.now() - new Date(iso).getTime();
+  var h = ms / 3600000;
+  if (h < 1) return 'há menos de 1 hora';
+  if (h < 24) return 'há ' + Math.floor(h) + ' horas';
+  var d = Math.floor(h / 24);
+  return d === 1 ? 'ontem' : 'há ' + d + ' dias';
+}
+function recFind(id) {
+  return recoveryAbandoned().concat(recoveryInactive()).find(function (c) { return c.id === id; });
+}
 function recoverySent() { DB = AnitaClone.load(); return DB.recoverySent || {}; }
+
 function renderRecovery(box) {
   var sent = recoverySent();
+  var ab = recoveryAbandoned(), inact = recoveryInactive();
   var html = '<h2 class="sec">🔄 Recuperador de vendas</h2>'
-    + '<p style="font-size:13.5px;color:#475569;line-height:1.6">O recuperador manda mensagem sozinho para quem abandonou o pedido ou sumiu, e traz o cliente de volta. Toque em <b>Enviar mensagem</b> para revisar o texto e mandar pelo WhatsApp.</p>'
-    + '<div class="note">💡 <b>Demonstração:</b> os clientes abaixo são exemplos fictícios. No painel real, os carrinhos abandonados e os clientes sumidos aparecem aqui sozinhos, com os dados de verdade.</div>';
-  html += '<h2 class="sec">🛒 Carrinhos abandonados (' + RECOVERY_ABANDONED.length + ')</h2>';
-  RECOVERY_ABANDONED.forEach(function (c) { html += recCard(c, 'abandonado', sent[c.id]); });
-  html += '<h2 class="sec">😴 Clientes sem pedir há 30+ dias (' + RECOVERY_INACTIVE.length + ')</h2>';
-  RECOVERY_INACTIVE.forEach(function (c) { html += recCard(c, 'inativo', sent[c.id]); });
+    + '<p style="font-size:13.5px;color:#475569;line-height:1.6">Carrinhos abandonados aparecem aqui quando o cliente preenche o nome e o WhatsApp no checkout e não finaliza o pedido. Clientes sem pedir há 30 dias ou mais aparecem sozinhos, a partir dos pedidos registrados. Toque em <b>Enviar mensagem</b> para revisar o texto e mandar pelo WhatsApp da loja.</p>';
+  html += '<h2 class="sec">🛒 Carrinhos abandonados (' + ab.length + ')</h2>';
+  if (!ab.length) html += '<div class="empty">Nenhum carrinho abandonado com contato até agora.</div>';
+  ab.forEach(function (c) { html += recCard(c, 'abandonado', sent[c.id]); });
+  html += '<h2 class="sec">😴 Clientes sem pedir há 30+ dias (' + inact.length + ')</h2>';
+  if (!inact.length) html += '<div class="empty">Nenhum cliente sumido há 30 dias ou mais.</div>';
+  inact.forEach(function (c) { html += recCard(c, 'inativo', sent[c.id]); });
   box.innerHTML = html;
 }
 function recCard(c, kind, s) {
@@ -531,7 +743,12 @@ function renderCustomers(box) {
 function renderConfig(box) {
   var s = DB.store;
   var days = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
-  var html = '<h2 class="sec">Dados da loja</h2>'
+  var sb = (window.AnitaBackend ? AnitaBackend.getStatus() : { mode: 'offline', reason: 'Servidor não configurado.' });
+  var serverHtml = '<h2 class="sec">☁️ Servidor (nuvem) — pedidos em tempo real</h2>'
+    + (sb.mode === 'online'
+      ? '<div class="note" style="background:#dcfce7;border-color:#86efac;color:#166534">✅ <b>Conectado.</b> Os pedidos feitos no celular do cliente aparecem aqui no painel sozinhos, em tempo real, em qualquer aparelho. O cardápio que você muda aqui também muda na hora no site do cliente.</div>'
+      : '<div class="note">⚠️ <b>Modo só neste aparelho.</b> ' + esc(sb.reason) + ' Sem servidor, o pedido do cliente só aparece aqui se ele mandar no WhatsApp e você registrar em Pedidos → Registrar pedido do WhatsApp. Para ligar a nuvem grátis, siga o arquivo <b>GUIA-SERVIDOR-GRATIS.md</b>: criar a conta grátis no Supabase, rodar o SQL e colar 2 chaves no arquivo supabase-config.js.</div>');
+  var html = serverHtml + '<h2 class="sec">Dados da loja</h2>'
     + '<label class="lbl">Nome da loja</label><input class="field" id="csName" value="' + esc(s.name) + '">'
     + '<label class="lbl">Endereço</label><input class="field" id="csAddr" value="' + esc(s.address) + '">'
     + '<label class="lbl">Telefone / WhatsApp</label><input class="field" id="csPhone" value="' + esc(s.phone) + '">'
@@ -550,12 +767,16 @@ function renderConfig(box) {
   html += '</div><button class="btn btn-outline btn-sm" style="margin-top:8px" onclick="addFee()">+ Adicionar bairro</button>';
   html += '<h2 class="sec">Formas de pagamento aceitas</h2>';
   html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmPix" ' + (s.paymentMethods.pix ? 'checked' : '') + '> Pix online</label>';
-  html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmCardOnline" ' + (s.paymentMethods.cardOnline ? 'checked' : '') + '> Cartão online</label>';
   html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmCardDelivery" ' + (s.paymentMethods.cardDelivery ? 'checked' : '') + '> Cartão na entrega</label>';
   html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmCash" ' + (s.paymentMethods.cashDelivery ? 'checked' : '') + '> Dinheiro na entrega</label>';
-  html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmNupay" ' + (s.paymentMethods.nupay ? 'checked' : '') + '> NuPay</label>';
-  html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmGooglePay" ' + (s.paymentMethods.googlePay ? 'checked' : '') + '> Google Pay</label>';
-  html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmApplePay" ' + (s.paymentMethods.applePay ? 'checked' : '') + '> Apple Pay</label>';
+  html += '<div class="note">💳 <b>Cartão online e carteiras digitais</b> (cartão online, NuPay, Google Pay e Apple Pay) precisam de uma conta num provedor de pagamento e não funcionam num site sem servidor. Aqui o cliente paga com <b>Pix</b> (chave abaixo — o dinheiro cai direto na conta da loja) ou com <b>cartão ou dinheiro na entrega</b>.</div>'
+    + '<h2 class="sec">Pix da loja (receba os pedidos direto na sua conta)</h2>'
+    + '<label class="lbl">Chave Pix</label><input class="field" id="csPixKey" placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória" value="' + esc(s.pixKey || '') + '">'
+    + '<label class="lbl">Tipo da chave</label><select class="field" id="csPixType">' + ['aleatoria', 'cpf', 'cnpj', 'email', 'celular'].map(function (t) { return '<option value="' + t + '"' + ((s.pixKeyType || 'aleatoria') === t ? ' selected' : '') + '>' + ({ aleatoria: 'Chave aleatória', cpf: 'CPF', cnpj: 'CNPJ', email: 'E-mail', celular: 'Celular' })[t] + '</option>'; }).join('') + '</select>'
+    + '<div class="note">O QR Code e o código copia e cola do pedido são gerados com ESTA chave. Sem chave configurada, o cliente só consegue pagar na entrega.</div>'
+    + '<h2 class="sec">iFood</h2>'
+    + '<label class="lbl">Link da loja no iFood (se tiver)</label><input class="field" id="csIfood" placeholder="https://www.ifood.com.br/..." value="' + esc(s.ifoodUrl || '') + '">'
+    + '<div class="note">Não existe importação automática do iFood — o iFood não libera acesso ao cardápio. Na configuração a gente copia o cardápio de lá na mão, ou você cadastra tudo de uma vez em <b>Cardápio → Cadastrar itens em massa</b>.</div>';
   html += '<h2 class="sec">Tempo de entrega (minutos)</h2>'
     + '<div class="grid2"><div><label class="lbl">Mínimo</label><input class="field" id="csTMin" type="number" min="0" value="' + (s.deliveryTimeMin != null ? s.deliveryTimeMin : 30) + '"></div>'
     + '<div><label class="lbl">Máximo</label><input class="field" id="csTMax" type="number" min="0" value="' + (s.deliveryTimeMax != null ? s.deliveryTimeMax : 45) + '"></div></div>'
@@ -570,8 +791,10 @@ function renderConfig(box) {
     + '<div><label class="lbl">Até</label><input class="field" id="csUnEnd" type="date" value="' + esc(((s.unavailablePeriods || [])[0] || {}).end || '') + '"></div></div>'
     + '<h2 class="sec">Pedidos, som e impressão</h2>'
     + '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="cfgSounds" ' + (s.sounds !== false ? 'checked' : '') + '> Som de notificação quando chegar um pedido novo</label>'
+    + '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="cfgVoice" ' + (s.voiceAnnounce !== false ? 'checked' : '') + '> 🔊 Voz falando os pedidos: quando chegar um pedido novo, o painel fala em voz alta (ex.: "Novo pedido! Dois X-burger, total vinte e nove e noventa.")</label>'
     + '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="cfgPrint" ' + (s.printOnNewOrder ? 'checked' : '') + '> Imprimir o pedido automaticamente quando ele chegar</label>'
-    + '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="cfgRobot" ' + (s.robotEnabled !== false ? 'checked' : '') + '> Atendente virtual (robô) no WhatsApp ligado</label>'
+    + '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="cfgRobot" ' + (s.robotEnabled !== false ? 'checked' : '') + '> Atendente virtual dentro do site (botão no cardápio) ligado</label>'
+    + '<div class="note">O robô que responde sozinho no WhatsApp precisa da integração com o WhatsApp Business — não está incluído neste site. O que funciona de verdade: o <b>Recuperador</b> (você manda a mensagem pelo WhatsApp com um toque) e o atendente virtual dentro do cardápio.</div>'
     + '<h2 class="sec">Aparência do cardápio</h2>'
     + '<label class="lbl">Cor principal do cardápio</label><input class="field" id="csColor" type="color" value="' + esc(s.primaryColor || '#e63946') + '">'
     + '<label class="lbl">Mensagem de boas-vindas (aparece no topo do cardápio)</label><input class="field" id="csWelcome" value="' + esc(s.welcomeMsg || '') + '">'
@@ -597,7 +820,10 @@ function saveConfig() {
   s.deliveryFees = s.deliveryFees.map(function (f, i) {
     return { bairro: ($('#feeB' + i) ? $('#feeB' + i).value.trim() : f.bairro) || f.bairro, fee: parseFloat(($('#feeV' + i) ? $('#feeV' + i).value : f.fee)) || 0 };
   });
-  s.paymentMethods = { pix: $('#pmPix').checked, cardOnline: $('#pmCardOnline').checked, cardDelivery: $('#pmCardDelivery').checked, cashDelivery: $('#pmCash').checked, nupay: $('#pmNupay').checked, googlePay: $('#pmGooglePay').checked, applePay: $('#pmApplePay').checked };
+  s.paymentMethods = { pix: $('#pmPix').checked, cardOnline: false, cardDelivery: $('#pmCardDelivery').checked, cashDelivery: $('#pmCash').checked, nupay: false, googlePay: false, applePay: false };
+  s.pixKey = ($('#csPixKey').value || '').trim();
+  s.pixKeyType = $('#csPixType').value || 'aleatoria';
+  s.ifoodUrl = ($('#csIfood').value || '').trim();
   s.deliveryTimeMin = parseInt($('#csTMin').value) || 0;
   s.deliveryTimeMax = parseInt($('#csTMax').value) || 0;
   s.deliveryModes = { delivery: $('#fmDelivery').checked, pickup: $('#fmPickup').checked, dineIn: $('#fmDineIn').checked };
@@ -605,6 +831,7 @@ function saveConfig() {
   var unT = $('#csUnTitle').value.trim(), unS = $('#csUnStart').value, unE = $('#csUnEnd').value;
   s.unavailablePeriods = (unT && unS && unE) ? [{ title: unT, desc: '', start: unS, end: unE }] : [];
   s.sounds = $('#cfgSounds').checked;
+  s.voiceAnnounce = $('#cfgVoice').checked;
   s.printOnNewOrder = $('#cfgPrint').checked;
   s.robotEnabled = $('#cfgRobot').checked;
   s.primaryColor = $('#csColor').value || '#e63946';

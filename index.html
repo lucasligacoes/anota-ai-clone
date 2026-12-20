@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Lanche do Zé — Lanches artesanais, pizzas e porções</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍔</text></svg>">
+<script src="qrcode.js"></script>
 <script src="data.js"></script>
+<script src="supabase-config.js"></script>
+<script src="backend.js"></script>
 <style>
   :root { --brand: #e63946; }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -195,6 +198,19 @@
 <script>
 var DB = AnitaClone.load();
 var store = DB.store;
+/* ---------- SERVIDOR (nuvem) ---------- */
+/* Se o supabase-config.js estiver preenchido, o site conecta no servidor:
+   o cardápio e os pedidos sincronizam em tempo real com o painel.
+   Sem configuração, funciona só neste aparelho (modo offline). */
+if (window.AnitaBackend) AnitaBackend.init({
+  onRemote: function () {
+    DB = AnitaClone.load(); store = DB.store;
+    // Se o cliente está acompanhando um pedido, atualiza o acompanhamento
+    // (o status muda sozinho quando a loja avança o pedido no painel).
+    if (lastOrderId && document.querySelector('.status-card')) { showTracking(lastOrderId); return; }
+    render();
+  }
+});
 var cart = []; // {key, itemId, name, img, price, qty, addons:[{name,price}], obs}
 var currentItem = null;
 var currentQty = 1;
@@ -245,7 +261,8 @@ function render() {
   html += '<span class="pill info">Entrega grátis acima de ' + money(store.freeDeliveryAbove) + '</span>';
   html += '<div class="store-actions"><a class="btn btn-green" style="text-align:center" href="https://wa.me/' + store.whatsapp + '?text=' + encodeURIComponent('Olá! Quero fazer um pedido no ' + store.name) + '" target="_blank">💬 WhatsApp</a>';
   html += '<button class="btn btn-outline" onclick="showMyOrders()">📦 Meus pedidos</button>';
-  html += '<button class="btn btn-outline" onclick="showRobot()">🤖 Atendente virtual</button></div></div>';
+  if (store.robotEnabled !== false) html += '<button class="btn btn-outline" onclick="showRobot()">🤖 Atendente virtual</button>';
+  html += '</div></div>';
   html += '<div class="highlights">'
     + '<div class="hl-card"><span class="ico">🔥</span><b>Feito na hora</b><span>Lanches e pizzas fresquinhos</span></div>'
     + '<div class="hl-card"><span class="ico">🛵</span><b>Entrega rápida</b><span>' + esc(store.deliveryTime) + ' na região</span></div>'
@@ -281,13 +298,13 @@ function render() {
     + '<li><span class="a-ico">💬</span><b>O pedido cai direto no seu WhatsApp</b><span>Sem aplicativo de terceiro no meio: o cliente pede no site e o pedido chega no seu WhatsApp.</span></li>'
     + '<li><span class="a-ico">👥</span><b>O cliente é seu, não do aplicativo</b><span>Quem pede no seu site é seu cliente. Ninguém mostra o concorrente do lado do seu prato.</span></li>'
     + '<li><span class="a-ico">⚙️</span><b>Você muda preço e prato quando quiser</b><span>No painel do restaurante você edita preço, pausa um item esgotado e cria prato novo, sem depender de ninguém.</span></li>'
-    + '<li><span class="a-ico">🤖</span><b>Atendente virtual no WhatsApp</b><span>O robô responde o cliente, manda o cardápio e recupera quem desistiu do pedido.</span></li>'
+    + '<li><span class="a-ico">🔄</span><b>Recuperador de vendas no WhatsApp</b><span>Quem abandona o pedido ou some há 30 dias aparece no painel — você manda uma mensagem pelo WhatsApp com um toque e traz o cliente de volta.</span></li>'
     + '</ul></div>';
   html += '<div class="site-section" id="como-funciona"><h2>⚙️ Como funciona pra você</h2>'
     + '<p>Não é só "comprar e o site já é seu". Existe uma configuração completa — e <b>a gente faz tudo pra você</b>. Você não precisa entender nada de site.</p>'
     + '<ol class="steps-list">'
     + '<li><b>1. Você manda as informações da sua loja</b><span>Nome, logo, endereço, horários, o cardápio com pratos, preços e fotos, o número do WhatsApp, a chave Pix, os bairros que você atende e a taxa de entrega de cada um.</span></li>'
-    + '<li><b>2. A gente configura tudo pra você</b><span>Montamos o site completo com o SEU cardápio, as SUAS fotos e os SEUS preços. Se você já tem loja no iFood, a gente copia o cardápio de lá; se não tem, a gente cadastra tudo na mão. Ligamos o pedido no seu WhatsApp e na sua chave Pix, e configuramos horários, entrega, pagamento e o robô do WhatsApp.</span></li>'
+    + '<li><b>2. A gente configura tudo pra você</b><span>Montamos o site completo com o SEU cardápio, as SUAS fotos e os SEUS preços. Se você já tem loja no iFood, a gente copia o cardápio de lá na mão; se não tem, a gente cadastra tudo. Ligamos o pedido no seu WhatsApp e o Pix na sua chave Pix, e configuramos horários, entrega e pagamento. O pedido do cliente chega no seu WhatsApp — sem aplicativo e sem mensalidade.</span></li>'
     + '<li><b>3. Você recebe o painel e manda na sua loja</b><span>Você ganha o painel do restaurante: muda preço na hora, pausa ou esgota um prato, cria item e categoria nova, reordena o cardápio, acompanha os pedidos no Kanban (Novo → Em preparo → Pronto → A caminho → Entregue), vê a cozinha, as mesas, os entregadores e os clientes — e o recuperador chama de volta quem abandonou o pedido ou sumiu.</span></li>'
     + '</ol>'
     + '<h3 style="font-size:15px;margin-top:16px">O que a gente precisa de você</h3>'
@@ -310,7 +327,7 @@ function render() {
   html += '<p style="font-size:11.5px;color:#94a3b8;margin-top:10px">Avaliações de exemplo — demonstração.</p></div>';
   html += '<div class="site-footer"><h3>🍔 ' + esc(store.name) + '</h3>'
     + '<p>📍 ' + esc(store.address) + '<br>📞 ' + esc(store.phone) + ' · 💬 <a href="https://wa.me/' + store.whatsapp + '" target="_blank">WhatsApp</a><br>🕐 Aberto seg a sex 11h–23h · sáb 11h–23h59 · dom 18h–23h<br>🛵 Entrega em Honório Gurgel e região · Pedido mínimo ' + money(store.minOrder) + '</p>'
-    + '<p class="demo"><a href="admin.html">Área do restaurante (painel)</a> · Demonstração — nenhum pagamento real é processado.</p></div>';
+    + '<p class="demo"><a href="admin.html">Área do restaurante (painel)</a> · O pedido do cliente chega no WhatsApp da loja. O Pix é pago com a chave Pix da loja; sem chave configurada, o cliente paga na entrega.</p></div>';
   $('#app').innerHTML = html;
   renderCartBar();
 }
@@ -404,6 +421,7 @@ function deliveryFeeFor() {
 /* ============ CHECKOUT ============ */
 function openCheckout() {
   closeOv('ovCart');
+  if (checkoutPay === 'pix' && !store.paymentMethods.pix) checkoutPay = store.paymentMethods.cardDelivery ? 'cardDelivery' : 'cashDelivery';
   // preserva o que o cliente já digitou ao trocar entrega/retirada ou pagamento
   var draft = {};
   ['fRua', 'fNum', 'fComp', 'fRef', 'fNome', 'fFone', 'fTroco', 'fObsPedido', 'fQuando'].forEach(function (id) { var el = document.getElementById(id); if (el) draft[id] = el.value; });
@@ -429,18 +447,14 @@ function openCheckout() {
   html += '<label class="lbl">Quando?</label><div class="seg"><button id="segAgora" class="active" onclick="setWhen(\'agora\')">Agora</button><button id="segAgendar" onclick="setWhen(\'agendar\')">📅 Agendar</button></div>';
   html += '<input class="field" id="fQuando" type="datetime-local" style="display:none">';
   html += '<label class="lbl">Pagamento</label><div id="payList">';
-  if (store.paymentMethods.pix) html += '<div class="pay-opt ' + (checkoutPay === 'pix' ? 'selected' : '') + '" onclick="setPay(\'pix\')"><span class="ico">⚡</span><div><b>Pix online</b><small>Pague agora pelo Pix, com QR Code</small></div></div>';
-  if (store.paymentMethods.cardOnline) html += '<div class="pay-opt ' + (checkoutPay === 'cardOnline' ? 'selected' : '') + '" onclick="setPay(\'cardOnline\')"><span class="ico">💳</span><div><b>Cartão online</b><small>Crédito ou débito, pago no cardápio</small></div></div>';
-  if (store.paymentMethods.nupay) html += '<div class="pay-opt ' + (checkoutPay === 'nupay' ? 'selected' : '') + '" onclick="setPay(\'nupay\')"><span class="ico">💜</span><div><b>NuPay</b><small>Pague com sua conta Nubank</small></div></div>';
-  if (store.paymentMethods.googlePay) html += '<div class="pay-opt ' + (checkoutPay === 'googlePay' ? 'selected' : '') + '" onclick="setPay(\'googlePay\')"><span class="ico">🔷</span><div><b>Google Pay</b><small>Pagamento rápido com o Google</small></div></div>';
-  if (store.paymentMethods.applePay) html += '<div class="pay-opt ' + (checkoutPay === 'applePay' ? 'selected' : '') + '" onclick="setPay(\'applePay\')"><span class="ico">🍎</span><div><b>Apple Pay</b><small>Pagamento rápido com a Apple</small></div></div>';
+  if (store.paymentMethods.pix) html += '<div class="pay-opt ' + (checkoutPay === 'pix' ? 'selected' : '') + '" onclick="setPay(\'pix\')"><span class="ico">⚡</span><div><b>Pix online</b><small>Pague agora com o Pix da loja, com QR Code</small></div></div>';
   if (store.paymentMethods.cardDelivery) html += '<div class="pay-opt ' + (checkoutPay === 'cardDelivery' ? 'selected' : '') + '" onclick="setPay(\'cardDelivery\')"><span class="ico">💳</span><div><b>Cartão na entrega</b><small>Maquininha do entregador</small></div></div>';
   if (store.paymentMethods.cashDelivery) html += '<div class="pay-opt ' + (checkoutPay === 'cashDelivery' ? 'selected' : '') + '" onclick="setPay(\'cashDelivery\')"><span class="ico">💵</span><div><b>Dinheiro na entrega</b><small>Precisa de troco? Informe abaixo</small></div></div>';
   html += '</div><input class="field" id="fTroco" placeholder="Troco para quanto? (só se pagar em dinheiro)" style="display:' + (checkoutPay === 'cashDelivery' ? 'block' : 'none') + '">';
   html += '<label class="lbl">Observação do pedido</label><textarea class="field" id="fObsPedido" placeholder="Ex.: tocar a campainha 2 vezes..."></textarea>';
   html += '<div class="totals" id="checkoutTotals"></div>';
   html += '<button class="btn btn-red btn-block" style="margin-top:16px" onclick="confirmOrder()">Confirmar pedido</button>';
-  html += '<button class="btn btn-outline btn-block" style="margin-top:8px" onclick="closeOv(\'ovCheckout\')">Voltar</button>';
+  html += '<button class="btn btn-outline btn-block" style="margin-top:8px" onclick="saveAbandoned();closeOv(\'ovCheckout\')">Voltar</button>';
   $('#checkoutSheet').innerHTML = html;
   Object.keys(draft).forEach(function (id) { var el = document.getElementById(id); if (el) el.value = draft[id]; });
   if (draftBairro && document.getElementById('bairroSel')) document.getElementById('bairroSel').value = draftBairro;
@@ -465,7 +479,7 @@ function setWhen(w) {
   $('#segAgendar').classList.toggle('active', w === 'agendar');
   $('#fQuando').style.display = w === 'agendar' ? 'block' : 'none';
 }
-function confirmOrder() {
+async function confirmOrder() {
   var nome = ($('#fNome').value || '').trim();
   var fone = ($('#fFone').value || '').trim();
   if (!nome || !fone) { alert('Informe seu nome e WhatsApp.'); return; }
@@ -482,8 +496,15 @@ function confirmOrder() {
   var scheduled = null;
   if ($('#segAgendar').classList.contains('active') && $('#fQuando').value) scheduled = $('#fQuando').value;
   DB = AnitaClone.load();
+  // Número do pedido: com servidor, reserva o número lá (dois clientes ao
+  // mesmo tempo não pegam o mesmo número); sem servidor, usa o contador local.
+  var orderNumber = DB.nextOrderNumber;
+  if (window.AnitaBackend && AnitaBackend.isOnline()) {
+    try { orderNumber = await AnitaBackend.reserveOrderNumber(DB.nextOrderNumber); } catch (e) {}
+  }
+  DB.nextOrderNumber = orderNumber + 1;
   var order = {
-    id: 'ord-' + Date.now(), number: DB.nextOrderNumber++, createdAt: new Date().toISOString(),
+    id: 'ord-' + Date.now(), number: orderNumber, createdAt: new Date().toISOString(),
     customer: { name: nome, phone: fone },
     type: checkoutType,
     address: address,
@@ -495,30 +516,104 @@ function confirmOrder() {
   };
   DB.orders.unshift(order);
   AnitaClone.save(DB);
+  // Com servidor, envia o pedido na hora (sem esperar o envio em lote) —
+  // é assim que ele aparece no painel da loja em segundos.
+  if (window.AnitaBackend) AnitaBackend.syncOrder(order);
   lastOrderId = order.id;
   cart = []; renderCartBar();
   closeOv('ovCheckout');
-  if (['pix', 'cardOnline', 'nupay', 'googlePay', 'applePay'].indexOf(checkoutPay) >= 0) { showPix(order); }
-  else { showTracking(order.id); }
+  if (checkoutPay === 'pix') { showPix(order); }
+  else { sendOrderWa(order); showTracking(order.id); }
+}
+/* ============ PIX REAL (BR Code) + PEDIDO NO WHATSAPP ============ */
+function crc16(str) {
+  var crc = 0xFFFF;
+  for (var i = 0; i < str.length; i++) {
+    crc ^= str.charCodeAt(i) << 8;
+    for (var j = 0; j < 8; j++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+    crc &= 0xFFFF;
+  }
+  return ('0000' + crc.toString(16).toUpperCase()).slice(-4);
+}
+function pixPayload(order) {
+  function f(id, v) { v = String(v); return id + ('00' + v.length).slice(-2) + v; }
+  var key = (store.pixKey || '').trim();
+  var mai = f('00', 'br.gov.bcb.pix') + f('01', key);
+  var payload = f('00', '01') + f('26', mai) + f('52', '0000') + f('53', '986') + f('54', order.total.toFixed(2)) + f('58', 'BR') + f('59', (store.name || 'Loja').replace(/[^\w\s]/g, '').slice(0, 25) || 'Loja') + f('60', 'Rio de Janeiro'.slice(0, 15)) + f('62', f('05', 'PED' + order.number));
+  payload += '6304';
+  return payload + crc16(payload);
+}
+function waOrderText(o) {
+  var lines = ['*Novo pedido #' + o.number + ' — ' + store.name + '*', ''];
+  o.items.forEach(function (i) {
+    var l = i.qty + 'x ' + i.name + ' — ' + money(i.price * i.qty);
+    if (i.addons && i.addons.length) l += ' (+ ' + i.addons.map(function (a) { return a.name; }).join(', ') + ')';
+    if (i.obs) l += ' [Obs.: ' + i.obs + ']';
+    lines.push(l);
+  });
+  lines.push('');
+  lines.push('Subtotal: ' + money(o.subtotal));
+  lines.push('Taxa de entrega: ' + (o.deliveryFee ? money(o.deliveryFee) : 'Grátis'));
+  lines.push('*Total: ' + money(o.total) + '*');
+  lines.push('Pagamento: ' + payLabel(o.payment));
+  lines.push('Cliente: ' + o.customer.name + ' (' + o.customer.phone + ')');
+  if (o.type === 'delivery' && o.address) lines.push('Endereço: ' + o.address.rua + ', ' + o.address.num + (o.address.comp ? ' — ' + o.address.comp : '') + ' — ' + o.address.bairro + (o.address.ref ? ' (' + o.address.ref + ')' : ''));
+  else lines.push('Retirada no local');
+  if (o.scheduled) lines.push('Agendado para: ' + String(o.scheduled).replace('T', ' '));
+  if (o.changeFor) lines.push('Troco para: ' + o.changeFor);
+  if (o.obs) lines.push('Obs. do pedido: ' + o.obs);
+  return lines.join('\n');
+}
+function sendOrderWa(order) { window.open('https://wa.me/' + store.whatsapp + '?text=' + encodeURIComponent(waOrderText(order)), '_blank'); }
+function sendOrderWaById(id) { DB = AnitaClone.load(); var o = DB.orders.find(function (x) { return x.id === id; }); if (o) sendOrderWa(o); }
+function saveAbandoned() {
+  if (!cart.length) return;
+  var nome = ((document.getElementById('fNome') || {}).value || '').trim();
+  var fone = ((document.getElementById('fFone') || {}).value || '').trim();
+  if (!nome || !fone) return;
+  var wa = fone.replace(/\D/g, '');
+  if (wa.length < 10) return;
+  if (wa.length <= 11) wa = '55' + wa;
+  DB = AnitaClone.load();
+  if (!DB.abandoned) DB.abandoned = [];
+  var itemsTxt = cart.map(function (ci) { return ci.qty + 'x ' + ci.name; }).join(' + ');
+  var total = cartSubtotal() + (checkoutType === 'pickup' ? 0 : deliveryFeeFor());
+  var today = new Date().toDateString();
+  var ex = DB.abandoned.find(function (a) { return a.wa === wa && a.items === itemsTxt && new Date(a.at).toDateString() === today; });
+  if (ex) { ex.total = total; ex.at = new Date().toISOString(); }
+  else DB.abandoned.unshift({ id: 'ab-' + Date.now(), name: nome, phone: fone, wa: wa, items: itemsTxt, total: total, at: new Date().toISOString() });
+  AnitaClone.save(DB);
 }
 function payLabel(p) {
-  return { pix: 'Pix online', cardOnline: 'Cartão online', cardDelivery: 'Cartão na entrega', cashDelivery: 'Dinheiro na entrega', nupay: 'NuPay', googlePay: 'Google Pay', applePay: 'Apple Pay' }[p] || p;
+  return { pix: 'Pix online', cardDelivery: 'Cartão na entrega', cashDelivery: 'Dinheiro na entrega' }[p] || p;
 }
 function showPix(order) {
-  var isPix = order.payment === 'pix';
-  var label = payLabel(order.payment);
-  var html = '<h2 style="font-size:19px">Pague com ' + label + '</h2>';
-  html += '<p style="font-size:14px;color:#475569;margin-top:8px;line-height:1.5">Pedido #' + order.number + ' criado! Para confirmar, pague <b>' + money(order.total) + '</b>' + (isPix ? ' com o QR Code ou copie o código Pix abaixo.' : ' no ' + label + '.') + ' <span style="color:#b91c1c">Demonstração — nenhum pagamento real é processado.</span></p>';
-  if (isPix) {
-    html += '<div style="text-align:center;margin:16px 0"><div style="display:inline-block;border:2px solid #e2e8f0;border-radius:12px;padding:14px;font-size:11px;line-height:1.1;letter-spacing:2px;color:#334155">▓▓░▓▓▓░▓░▓▓<br>▓░▓░▓▓░▓▓░▓<br>▓▓▓░▓░▓▓▓░▓<br>░▓▓▓░▓▓░▓░▓<br>▓░▓▓▓░▓░▓▓▓</div></div>';
-    html += '<input class="field" readonly value="00020126580014BR.GOV.BCB.PIX0136demo-pix-lanche-do-ze-000000000005204000053039865405' + order.total.toFixed(2) + '5802BR5913Lanche do Ze6009Rio de Ja62070503***6304DEMO" onclick="this.select()">';
+  var key = (store.pixKey || '').trim();
+  var html = '<h2 style="font-size:19px">Pague com Pix</h2>';
+  html += '<p style="font-size:14px;color:#475569;margin-top:8px;line-height:1.5">Pedido #' + order.number + ' criado! Total <b>' + money(order.total) + '</b>.</p>';
+  if (!key) {
+    html += '<div style="background:#fef3c7;border:1px solid #fde68a;border-radius:10px;padding:12px;font-size:13.5px;color:#78350f;line-height:1.5;margin-top:12px">⚠️ A loja ainda não configurou a chave Pix — por isso o pagamento aqui é na entrega. Toque abaixo para enviar o pedido no WhatsApp da loja e combinar o pagamento por lá.</div>';
+    html += '<button class="btn btn-green btn-block" style="margin-top:12px" onclick="closeOv(\'ovPix\');sendOrderWaById(\'' + order.id + '\');showTracking(\'' + order.id + '\')">📲 Enviar pedido no WhatsApp da loja</button>';
+  } else {
+    var payload = pixPayload(order);
+    var qrHtml = '';
+    try { var qr = qrcode(0, 'M'); qr.addData(payload); qr.make(); qrHtml = qr.createSvgTag(4, 4); } catch (e) { qrHtml = ''; }
+    if (qrHtml) html += '<div style="text-align:center;margin:16px 0">' + qrHtml + '</div>';
+    html += '<p style="font-size:13.5px;color:#475569;line-height:1.5">Escaneie o QR Code com o aplicativo do seu banco, ou copie o código abaixo. O dinheiro cai direto na conta da loja.</p>';
+    html += '<p style="font-size:13.5px;color:#475569;margin-top:8px">Chave Pix da loja: <b>' + esc(key) + '</b></p>';
+    html += '<input class="field" readonly id="pixCode" value="' + esc(payload) + '" onclick="this.select()">';
     html += '<button class="btn btn-green btn-block" style="margin-top:12px" onclick="copyPix()">📋 Copiar código Pix</button>';
+    html += '<button class="btn btn-red btn-block" style="margin-top:8px" onclick="closeOv(\'ovPix\');sendOrderWaById(\'' + order.id + '\');showTracking(\'' + order.id + '\')">✅ Já paguei — enviar pedido no WhatsApp</button>';
   }
-  html += '<button class="btn btn-red btn-block" style="margin-top:8px" onclick="closeOv(\'ovPix\');showTracking(\'' + order.id + '\')">Já paguei — acompanhar pedido</button>';
+  html += '<button class="btn btn-outline btn-block" style="margin-top:8px" onclick="closeOv(\'ovPix\');showTracking(\'' + order.id + '\')">Acompanhar pedido</button>';
   $('#pixSheet').innerHTML = html;
   openOv('ovPix');
 }
-function copyPix() { toast('Código Pix copiado (demonstração)'); }
+function copyPix() {
+  var el = document.getElementById('pixCode');
+  if (el) { el.select(); try { document.execCommand('copy'); } catch (e) {} if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(el.value); }
+  toast('Código Pix copiado ✓');
+}
 function statusMeta(s) {
   return {
     novo: { label: 'Pedido recebido', tag: 'st-novo', desc: 'O restaurante já recebeu seu pedido.' },
@@ -552,7 +647,9 @@ function showTracking(orderId) {
   html += '<div class="order-summary"><b>Seu pedido:</b><br>' + o.items.map(function (i) { return i.qty + 'x ' + esc(i.name) + ' — ' + money(i.price * i.qty); }).join('<br>') + '<br><b>Total: ' + money(o.total) + '</b>';
   if (o.address) html += '<br>📍 ' + esc(o.address.rua) + ', ' + esc(o.address.num) + (o.address.comp ? ' — ' + esc(o.address.comp) : '') + ' — ' + esc(o.address.bairro);
   html += '</div>';
-  html += '<button class="btn btn-green btn-block" style="margin-top:14px" onclick="repeatOrder(\'' + o.id + '\')">🔁 Repetir este pedido</button>';
+  html += '<button class="btn btn-green btn-block" style="margin-top:14px" onclick="sendOrderWaById(\'' + o.id + '\')">📲 Enviar pedido no WhatsApp da loja</button>';
+  html += '<p style="font-size:12.5px;color:#64748b;line-height:1.5;margin-top:8px">Toque no botão acima para o restaurante receber seu pedido no WhatsApp. O restaurante confirma o pedido por lá.</p>';
+  html += '<button class="btn btn-outline btn-block" style="margin-top:8px" onclick="repeatOrder(\'' + o.id + '\')">🔁 Repetir este pedido</button>';
   html += '<button class="btn btn-outline btn-block" style="margin-top:8px" onclick="showMyOrders()">Ver meus pedidos</button>';
   html += '<button class="btn btn-outline btn-block" style="margin-top:8px" onclick="render()">Voltar ao cardápio</button></div>';
   $('#app').innerHTML = html;
@@ -657,10 +754,6 @@ function robotAction(a) {
     robotSay('me', 'Como posso pagar?');
     var pays = [];
     if (store.paymentMethods.pix) pays.push('Pix online');
-    if (store.paymentMethods.cardOnline) pays.push('Cartão online');
-    if (store.paymentMethods.nupay) pays.push('NuPay');
-    if (store.paymentMethods.googlePay) pays.push('Google Pay');
-    if (store.paymentMethods.applePay) pays.push('Apple Pay');
     if (store.paymentMethods.cardDelivery) pays.push('Cartão na entrega');
     if (store.paymentMethods.cashDelivery) pays.push('Dinheiro na entrega');
     robotSay('bot', 'Aceitamos: <b>' + pays.join(' · ') + '</b> 💳');
@@ -684,6 +777,7 @@ function robotAction(a) {
     robotAfter(); return;
   }
 }
+window.addEventListener('beforeunload', function () { try { saveAbandoned(); } catch (e) {} });
 render();
 </script>
 </body>
