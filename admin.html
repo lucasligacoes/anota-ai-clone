@@ -240,14 +240,15 @@ function printOrder(id) {
 /* ---------- CARDÁPIO ---------- */
 function renderMenu(box) {
   var html = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn btn-red" onclick="itemForm()">+ Novo item</button><button class="btn btn-outline" onclick="catForm()">+ Nova categoria</button></div>';
-  DB.categories.forEach(function (c) {
+  DB.categories.forEach(function (c, ci) {
     var items = DB.items.filter(function (i) { return i.cat === c.id; });
-    html += '<h2 class="sec">' + esc(c.name) + ' (' + items.length + ')</h2>';
+    html += '<h2 class="sec">' + esc(c.name) + ' (' + items.length + ') <button class="btn btn-outline btn-sm" onclick="moveCat(' + ci + ',-1)">↑</button> <button class="btn btn-outline btn-sm" onclick="moveCat(' + ci + ',1)">↓</button></h2>';
     if (!items.length) { html += '<div class="empty">Nenhum item nesta categoria.</div>'; return; }
-    html += '<table><tr><th></th><th>Item</th><th>Preço</th><th>Disponível</th><th>Ações</th></tr>';
+    html += '<table><tr><th></th><th>Item</th><th>Preço</th><th>Disponível</th><th>Ordem</th><th>Ações</th></tr>';
     items.forEach(function (it) {
       html += '<tr><td><img class="thumb" src="' + it.img + '" onerror="this.style.display=\'none\'"></td><td><b>' + esc(it.name) + '</b><br><small style="color:#64748b">' + esc(it.desc) + '</small></td><td><b>' + money(it.price) + '</b></td>'
         + '<td><label class="switch"><input type="checkbox" ' + (it.available ? 'checked' : '') + ' onchange="toggleAvail(\'' + it.id + '\',this.checked)"><span class="slider"></span></label></td>'
+        + '<td><button class="btn btn-outline btn-sm" onclick="moveItem(\'' + it.id + '\',-1)">↑</button> <button class="btn btn-outline btn-sm" onclick="moveItem(\'' + it.id + '\',1)">↓</button></td>'
         + '<td><button class="btn btn-outline btn-sm" onclick="itemForm(\'' + it.id + '\')">Editar</button> <button class="btn btn-outline btn-sm" onclick="delItem(\'' + it.id + '\')">Excluir</button></td></tr>';
     });
     html += '</table>';
@@ -273,6 +274,16 @@ function saveAddon() {
 function delAddon(id) { if (!confirm('Excluir este adicional?')) return; DB = AnitaClone.load(); DB.addons = DB.addons.filter(function (x) { return x.id !== id; }); AnitaClone.save(DB); reload(); }
 function toggleAvail(id, on) { DB = AnitaClone.load(); var it = DB.items.find(function (x) { return x.id === id; }); if (it) { it.available = on; AnitaClone.save(DB); } }
 function delItem(id) { if (!confirm('Excluir este item do cardápio?')) return; DB = AnitaClone.load(); DB.items = DB.items.filter(function (x) { return x.id !== id; }); AnitaClone.save(DB); reload(); }
+function moveCat(i, dir) { DB = AnitaClone.load(); var j = i + dir; if (j < 0 || j >= DB.categories.length) return; var t = DB.categories[i]; DB.categories[i] = DB.categories[j]; DB.categories[j] = t; AnitaClone.save(DB); reload(); }
+function moveItem(id, dir) {
+  DB = AnitaClone.load();
+  var idx = DB.items.findIndex(function (x) { return x.id === id; }); if (idx < 0) return;
+  var it = DB.items[idx];
+  var sibs = DB.items.filter(function (x) { return x.cat === it.cat; });
+  var pos = sibs.indexOf(it); var j = pos + dir; if (j < 0 || j >= sibs.length) return;
+  var other = sibs[j]; var oi = DB.items.indexOf(other);
+  DB.items[idx] = other; DB.items[oi] = it; AnitaClone.save(DB); reload();
+}
 function itemForm(id) {
   DB = AnitaClone.load();
   var it = id ? DB.items.find(function (x) { return x.id === id; }) : { name: '', desc: '', price: 20, cat: DB.categories[0].id, img: 'x-burger.webp', available: true, badges: [] };
@@ -284,6 +295,14 @@ function itemForm(id) {
     + '<label class="lbl">Categoria</label><select class="field" id="fiCat">' + DB.categories.map(function (c) { return '<option value="' + c.id + '"' + (c.id === it.cat ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>'
     + '<label class="lbl">Foto</label><select class="field" id="fiImg">' + ['x-burger.webp', 'x-frango.webp', 'x-tudo.webp', 'cachorro-quente.webp', 'pizza-calabresa.webp', 'pizza-marguerita.webp', 'pizza-portuguesa.webp', 'batata-frita.webp', 'batata-cheddar-bacon.webp', 'nuggets.webp', 'refrigerante.webp', 'guarana.webp', 'suco-natural.webp', 'milkshake.webp', 'pudim.webp', 'acai-300ml.webp', 'acai.webp'].map(function (p) { return '<option value="' + p + '"' + (p === it.img ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select>'
     + '<label class="lbl">Selo (opcional)</label><input class="field" id="fiBadge" placeholder="Ex.: Mais pedido, Vegetariana" value="' + esc((it.badges || []).join(', ')) + '">'
+    + '<label class="lbl">Disponibilidade</label><select class="field" id="fiAvail" onchange="document.getElementById(\'fiHoursBox\').style.display = this.value===\'horarios\' ? \'block\' : \'none\'">'
+    + '<option value="sempre"' + (((it.availMode || 'sempre') === 'sempre') ? ' selected' : '') + '>Sempre disponível</option>'
+    + '<option value="pausado"' + (it.availMode === 'pausado' ? ' selected' : '') + '>Pausado (some do cardápio)</option>'
+    + '<option value="esgotado"' + (it.availMode === 'esgotado' ? ' selected' : '') + '>Esgotado (mostra que acabou)</option>'
+    + '<option value="horarios"' + (it.availMode === 'horarios' ? ' selected' : '') + '>Só em dias e horários específicos</option></select>'
+    + '<div id="fiHoursBox" style="display:' + (it.availMode === 'horarios' ? 'block' : 'none') + '"><label class="lbl">Dias (marque os dias)</label><div>'
+    + ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map(function (d, i) { return '<label style="display:inline-block;margin:4px 8px 0 0;font-size:13.5px"><input type="checkbox" class="fiDay" value="' + i + '"' + (((it.availHours && it.availHours.days) || []).indexOf(i) >= 0 ? ' checked' : '') + '> ' + d + '</label>'; }).join('')
+    + '</div><div class="grid2"><div><label class="lbl">Das</label><input class="field" id="fiOpen" type="time" value="' + ((it.availHours && it.availHours.open) || '18:00') + '"></div><div><label class="lbl">Às</label><input class="field" id="fiClose" type="time" value="' + ((it.availHours && it.availHours.close) || '23:00') + '"></div></div></div>'
     + '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-red" style="flex:1" onclick="saveItem(\'' + (id || '') + '\')">Salvar</button><button class="btn btn-outline" onclick="closeModal()">Cancelar</button></div>';
   openModal(html);
 }
@@ -292,11 +311,15 @@ function saveItem(id) {
   var name = $('#fiName').value.trim(), desc = $('#fiDesc').value.trim(), price = parseFloat($('#fiPrice').value) || 0;
   if (!name || price <= 0) { alert('Informe nome e preço válido.'); return; }
   var badges = $('#fiBadge').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  var avMode = $('#fiAvail').value;
+  var avDays = Array.prototype.slice.call(document.querySelectorAll('.fiDay:checked')).map(function (el) { return parseInt(el.value); });
+  var avHours = (avMode === 'horarios') ? { days: avDays, open: $('#fiOpen').value || '18:00', close: $('#fiClose').value || '23:00' } : null;
   if (id) {
     var it = DB.items.find(function (x) { return x.id === id; });
     it.name = name; it.desc = desc; it.price = price; it.cat = $('#fiCat').value; it.img = $('#fiImg').value; it.badges = badges;
+    it.availMode = avMode; it.availHours = avHours; it.available = (avMode !== 'pausado');
   } else {
-    DB.items.push({ id: 'item-' + Date.now(), cat: $('#fiCat').value, name: name, desc: desc, price: price, img: $('#fiImg').value, available: true, badges: badges });
+    DB.items.push({ id: 'item-' + Date.now(), cat: $('#fiCat').value, name: name, desc: desc, price: price, img: $('#fiImg').value, available: true, badges: badges, availMode: avMode, availHours: avHours });
   }
   AnitaClone.save(DB); closeModal(); reload();
 }
@@ -533,6 +556,26 @@ function renderConfig(box) {
   html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmNupay" ' + (s.paymentMethods.nupay ? 'checked' : '') + '> NuPay</label>';
   html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmGooglePay" ' + (s.paymentMethods.googlePay ? 'checked' : '') + '> Google Pay</label>';
   html += '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="pmApplePay" ' + (s.paymentMethods.applePay ? 'checked' : '') + '> Apple Pay</label>';
+  html += '<h2 class="sec">Tempo de entrega (minutos)</h2>'
+    + '<div class="grid2"><div><label class="lbl">Mínimo</label><input class="field" id="csTMin" type="number" min="0" value="' + (s.deliveryTimeMin != null ? s.deliveryTimeMin : 30) + '"></div>'
+    + '<div><label class="lbl">Máximo</label><input class="field" id="csTMax" type="number" min="0" value="' + (s.deliveryTimeMax != null ? s.deliveryTimeMax : 45) + '"></div></div>'
+    + '<h2 class="sec">Formas de entrega</h2>'
+    + '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="fmDelivery" ' + ((s.deliveryModes || {}).delivery !== false ? 'checked' : '') + '> 🛵 Entrega (delivery)</label>'
+    + '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="fmPickup" ' + ((s.deliveryModes || {}).pickup !== false ? 'checked' : '') + '> 🏃 Retirada no local</label>'
+    + '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="fmDineIn" ' + ((s.deliveryModes || {}).dineIn ? 'checked' : '') + '> 🍽️ Consumo no local (salão)</label>'
+    + '<label class="lbl">Raio de entrega (km — 0 = entrega só por bairro, como hoje)</label><input class="field" id="csRadius" type="number" min="0" step="0.5" value="' + (s.deliveryRadiusKm || 0) + '">'
+    + '<h2 class="sec">Período de indisponibilidade (férias, reforma…)</h2>'
+    + '<label class="lbl">Motivo</label><input class="field" id="csUnTitle" placeholder="Ex.: Férias coletivas" value="' + esc(((s.unavailablePeriods || [])[0] || {}).title || '') + '">'
+    + '<div class="grid2"><div><label class="lbl">De</label><input class="field" id="csUnStart" type="date" value="' + esc(((s.unavailablePeriods || [])[0] || {}).start || '') + '"></div>'
+    + '<div><label class="lbl">Até</label><input class="field" id="csUnEnd" type="date" value="' + esc(((s.unavailablePeriods || [])[0] || {}).end || '') + '"></div></div>'
+    + '<h2 class="sec">Pedidos, som e impressão</h2>'
+    + '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="cfgSounds" ' + (s.sounds !== false ? 'checked' : '') + '> Som de notificação quando chegar um pedido novo</label>'
+    + '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="cfgPrint" ' + (s.printOnNewOrder ? 'checked' : '') + '> Imprimir o pedido automaticamente quando ele chegar</label>'
+    + '<label style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="cfgRobot" ' + (s.robotEnabled !== false ? 'checked' : '') + '> Atendente virtual (robô) no WhatsApp ligado</label>'
+    + '<h2 class="sec">Aparência do cardápio</h2>'
+    + '<label class="lbl">Cor principal do cardápio</label><input class="field" id="csColor" type="color" value="' + esc(s.primaryColor || '#e63946') + '">'
+    + '<label class="lbl">Mensagem de boas-vindas (aparece no topo do cardápio)</label><input class="field" id="csWelcome" value="' + esc(s.welcomeMsg || '') + '">'
+    + '<label class="lbl">Mensagem de loja fechada</label><input class="field" id="csClosed" value="' + esc(s.closedMsg || '') + '">';
   html += '<div style="display:flex;gap:8px;margin-top:20px"><button class="btn btn-red" style="flex:1" onclick="saveConfig()">Salvar configurações</button><button class="btn btn-outline" onclick="if(confirm(\'Apagar TODOS os dados de demonstração e voltar ao padrão?\')){AnitaClone.reset();reload();}">↺ Restaurar padrão</button></div>';
   box.innerHTML = html;
 }
@@ -555,6 +598,19 @@ function saveConfig() {
     return { bairro: ($('#feeB' + i) ? $('#feeB' + i).value.trim() : f.bairro) || f.bairro, fee: parseFloat(($('#feeV' + i) ? $('#feeV' + i).value : f.fee)) || 0 };
   });
   s.paymentMethods = { pix: $('#pmPix').checked, cardOnline: $('#pmCardOnline').checked, cardDelivery: $('#pmCardDelivery').checked, cashDelivery: $('#pmCash').checked, nupay: $('#pmNupay').checked, googlePay: $('#pmGooglePay').checked, applePay: $('#pmApplePay').checked };
+  s.deliveryTimeMin = parseInt($('#csTMin').value) || 0;
+  s.deliveryTimeMax = parseInt($('#csTMax').value) || 0;
+  s.deliveryModes = { delivery: $('#fmDelivery').checked, pickup: $('#fmPickup').checked, dineIn: $('#fmDineIn').checked };
+  s.deliveryRadiusKm = parseFloat($('#csRadius').value) || 0;
+  var unT = $('#csUnTitle').value.trim(), unS = $('#csUnStart').value, unE = $('#csUnEnd').value;
+  s.unavailablePeriods = (unT && unS && unE) ? [{ title: unT, desc: '', start: unS, end: unE }] : [];
+  s.sounds = $('#cfgSounds').checked;
+  s.printOnNewOrder = $('#cfgPrint').checked;
+  s.robotEnabled = $('#cfgRobot').checked;
+  s.primaryColor = $('#csColor').value || '#e63946';
+  s.welcomeMsg = $('#csWelcome').value.trim();
+  s.closedMsg = $('#csClosed').value.trim();
+  document.documentElement.style.setProperty('--brand', s.primaryColor);
   AnitaClone.save(DB);
   alert('Configurações salvas! O cardápio do cliente já mostra os novos dados.');
   reload();

@@ -7,18 +7,19 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍔</text></svg>">
 <script src="data.js"></script>
 <style>
+  :root { --brand: #e63946; }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body { font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; background: #f6f6f6; color: #222; padding-bottom: 90px; }
   a { color: inherit; text-decoration: none; }
   button { font-family: inherit; cursor: pointer; }
   /* ---------- cabeçalho da loja ---------- */
-  .cover { height: 150px; background: linear-gradient(135deg, #e63946, #b91c1c 55%, #7f1d1d); position: relative; }
+  .cover { height: 150px; background: linear-gradient(135deg, var(--brand), #b91c1c 55%, #7f1d1d); position: relative; }
   .cover::after { content: '🍔'; position: absolute; right: 18px; top: 22px; font-size: 64px; opacity: .35; }
   .store { background: #fff; padding: 0 16px 14px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
-  .logo { width: 76px; height: 76px; border-radius: 16px; background: #e63946; color: #fff; font-size: 38px; font-weight: 800; display: flex; align-items: center; justify-content: center; margin-top: -38px; position: relative; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  .logo { width: 76px; height: 76px; border-radius: 16px; background: var(--brand); color: #fff; font-size: 38px; font-weight: 800; display: flex; align-items: center; justify-content: center; margin-top: -38px; position: relative; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
   .store h1 { font-size: 22px; margin-top: 10px; }
   .store .meta { font-size: 13px; color: #666; margin-top: 4px; line-height: 1.5; }
-  .store .meta b { color: #e63946; }
+  .store .meta b { color: var(--brand); }
   .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 20px; margin-top: 8px; margin-right: 6px; }
   .pill.open { background: #dcfce7; color: #166534; }
   .pill.closed { background: #fee2e2; color: #991b1b; }
@@ -27,7 +28,7 @@
   .btn { border: none; border-radius: 10px; padding: 11px 14px; font-size: 14px; font-weight: 700; }
   .btn-green { background: #25d366; color: #fff; flex: 1; }
   .btn-outline { background: #fff; border: 1.5px solid #e2e8f0; color: #334155; }
-  .btn-red { background: #e63946; color: #fff; }
+  .btn-red { background: var(--brand); color: #fff; }
   .btn-block { width: 100%; padding: 14px; font-size: 16px; border-radius: 12px; }
   /* ---------- busca e categorias ---------- */
   .searchbar { position: sticky; top: 0; z-index: 40; background: #f6f6f6; padding: 12px 16px 0; }
@@ -35,7 +36,7 @@
   .cats { display: flex; gap: 8px; overflow-x: auto; padding: 12px 16px 6px; scrollbar-width: none; position: sticky; top: 61px; z-index: 40; background: #f6f6f6; }
   .cats::-webkit-scrollbar { display: none; }
   .cat { flex: none; border: 1.5px solid #e2e8f0; background: #fff; border-radius: 20px; padding: 8px 16px; font-size: 14px; font-weight: 600; color: #475569; }
-  .cat.active { background: #e63946; border-color: #e63946; color: #fff; }
+  .cat.active { background: var(--brand); border-color: var(--brand); color: #fff; }
   /* ---------- itens ---------- */
   .section { padding: 8px 16px 0; }
   .section h2 { font-size: 18px; margin: 10px 0 8px; }
@@ -48,10 +49,10 @@
   .badge { display: inline-block; font-size: 11px; font-weight: 700; background: #fef3c7; color: #92400e; border-radius: 6px; padding: 2px 6px; margin-top: 5px; margin-right: 4px; }
   .item-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
   .price { font-size: 16px; font-weight: 800; color: #166534; }
-  .add-btn { background: #e63946; color: #fff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 700; }
+  .add-btn { background: var(--brand); color: #fff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 700; }
   .empty { text-align: center; color: #94a3b8; padding: 30px 10px; font-size: 14px; }
   /* ---------- sacola flutuante ---------- */
-  .cart-bar { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 50; background: #e63946; color: #fff; border: none; border-radius: 14px; padding: 15px 18px; display: none; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 700; box-shadow: 0 4px 16px rgba(230,57,70,.45); }
+  .cart-bar { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 50; background: var(--brand); color: #fff; border: none; border-radius: 14px; padding: 15px 18px; display: none; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 700; box-shadow: 0 4px 16px rgba(230,57,70,.45); }
   .cart-bar.show { display: flex; }
   /* ---------- modais ---------- */
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 60; display: none; align-items: flex-end; justify-content: center; }
@@ -70,7 +71,7 @@
   .addon-group .hint { font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
   .addon { display: flex; justify-content: space-between; align-items: center; padding: 11px 2px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
   .addon label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
-  .addon input { width: 19px; height: 19px; accent-color: #e63946; }
+  .addon input { width: 19px; height: 19px; accent-color: var(--brand); }
   .qty-row { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
   .qty-btn { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid #e2e8f0; background: #fff; font-size: 20px; font-weight: 700; }
   .qty-num { font-size: 18px; font-weight: 800; min-width: 24px; text-align: center; }
@@ -79,9 +80,9 @@
   label.lbl { font-size: 13px; font-weight: 700; color: #475569; display: block; margin-top: 14px; }
   .seg { display: flex; background: #f1f5f9; border-radius: 12px; padding: 4px; margin-top: 8px; }
   .seg button { flex: 1; border: none; background: transparent; padding: 10px; border-radius: 9px; font-size: 14px; font-weight: 700; color: #64748b; }
-  .seg button.active { background: #fff; color: #e63946; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+  .seg button.active { background: #fff; color: var(--brand); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
   .pay-opt { display: flex; align-items: center; gap: 12px; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 13px; margin-top: 8px; cursor: pointer; font-size: 14px; }
-  .pay-opt.selected { border-color: #e63946; background: #fff5f5; }
+  .pay-opt.selected { border-color: var(--brand); background: #fff5f5; }
   .pay-opt .ico { font-size: 22px; }
   .pay-opt small { display: block; color: #64748b; font-size: 12px; margin-top: 2px; }
   /* ---------- sacola ---------- */
@@ -108,7 +109,7 @@
   .step:last-child::before { display: none; }
   .step .dot { width: 28px; height: 28px; border-radius: 50%; background: #e2e8f0; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; flex: none; z-index: 1; }
   .step.done .dot { background: #16a34a; }
-  .step.now .dot { background: #e63946; animation: pulse 1.4s infinite; }
+  .step.now .dot { background: var(--brand); animation: pulse 1.4s infinite; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(230,57,70,.4); } 70% { box-shadow: 0 0 0 9px rgba(230,57,70,0); } 100% { box-shadow: 0 0 0 0 rgba(230,57,70,0); } }
   .step b { font-size: 14px; display: block; }
   .step span { font-size: 12px; color: #94a3b8; }
@@ -131,7 +132,7 @@
   .chat-bubble.me { background: #dcfce7; margin-left: auto; border-bottom-right-radius: 4px; }
   #robotChat { max-height: 420px; overflow-y: auto; }
   .footer-note { text-align: center; color: #94a3b8; font-size: 12px; padding: 22px 16px; line-height: 1.6; }
-  .footer-note a { color: #e63946; font-weight: 700; }
+  .footer-note a { color: var(--brand); font-weight: 700; }
   /* ---------- site: destaques, sobre, avaliações, rodapé ---------- */
   .hero-slogan { font-size: 15px; color: #475569; margin-top: 6px; line-height: 1.45; }
   .highlights { display: flex; gap: 8px; padding: 14px 16px 0; }
@@ -153,6 +154,23 @@
   .site-footer p { font-size: 13.5px; line-height: 1.7; margin-top: 8px; color: #cbd5e1; }
   .site-footer a { color: #4ade80; font-weight: 700; }
   .site-footer .demo { font-size: 11.5px; color: #64748b; margin-top: 14px; }
+  /* ---------- vantagens + como funciona ---------- */
+  .adv-list { list-style: none; margin-top: 10px; }
+  .adv-list li { font-size: 14px; color: #334155; line-height: 1.55; padding: 9px 0 9px 34px; position: relative; border-top: 1px solid #f1f5f9; }
+  .adv-list li:first-child { border-top: none; }
+  .adv-list li .a-ico { position: absolute; left: 0; top: 9px; font-size: 19px; }
+  .adv-list li b { color: #0f172a; }
+  .adv-list li span { display: block; font-size: 13px; color: #64748b; margin-top: 2px; line-height: 1.5; }
+  .steps-list { counter-reset: step; list-style: none; margin-top: 10px; }
+  .steps-list li { counter-increment: step; font-size: 14px; color: #334155; line-height: 1.55; padding: 10px 0 10px 44px; position: relative; border-top: 1px solid #f1f5f9; }
+  .steps-list li:first-child { border-top: none; }
+  .steps-list li::before { content: counter(step); position: absolute; left: 0; top: 10px; width: 30px; height: 30px; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 800; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+  .steps-list li b { color: #0f172a; display: block; }
+  .steps-list li span { font-size: 13px; color: #64748b; display: block; margin-top: 2px; line-height: 1.5; }
+  .check-list { list-style: none; margin-top: 10px; }
+  .check-list li { font-size: 13.5px; color: #334155; line-height: 1.6; padding: 4px 0 4px 26px; position: relative; }
+  .check-list li::before { content: '✓'; position: absolute; left: 2px; color: #16a34a; font-weight: 800; }
+  .how-cta { background: #dcfce7; border: 1px solid #86efac; border-radius: 12px; padding: 12px 14px; font-size: 13.5px; color: #14532d; line-height: 1.55; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -195,9 +213,27 @@ function openOv(id) { document.getElementById(id).classList.add('show'); }
 function closeOv(id) { document.getElementById(id).classList.remove('show'); }
 function money(v) { return AnitaClone.brl(v); }
 
+function itemVisible(it) {
+  if ((it.availMode || 'sempre') === 'pausado') return false;
+  if (it.availMode === 'horarios' && it.availHours) {
+    var now = new Date(); var d = now.getDay();
+    if ((it.availHours.days || []).indexOf(d) < 0) return false;
+    var t = now.getHours() * 60 + now.getMinutes();
+    function mins(s) { var p = String(s || '00:00').split(':'); return (+p[0]) * 60 + (+p[1]); }
+    if (t < mins(it.availHours.open) || t >= mins(it.availHours.close)) return false;
+  }
+  return true;
+}
+function itemSoldOut(it) {
+  if (it.availMode === 'esgotado') return true;
+  if (it.available === false && (it.availMode || 'sempre') !== 'pausado') return true;
+  return false;
+}
+
 /* ============ RENDER PRINCIPAL ============ */
 function render() {
   DB = AnitaClone.load(); store = DB.store;
+  document.documentElement.style.setProperty('--brand', store.primaryColor || '#e63946');
   var st = AnitaClone.isOpen(store);
   var cats = DB.categories;
   var html = '';
@@ -222,22 +258,49 @@ function render() {
   html += '<div id="menuList">';
   cats.forEach(function (c) {
     if (filterCat !== 'todos' && filterCat !== c.id) return;
-    var items = DB.items.filter(function (i) { return i.cat === c.id && (!searchTerm || (i.name + ' ' + i.desc).toLowerCase().indexOf(searchTerm.toLowerCase()) >= 0); });
+    var items = DB.items.filter(function (i) { return i.cat === c.id && itemVisible(i) && (!searchTerm || (i.name + ' ' + i.desc).toLowerCase().indexOf(searchTerm.toLowerCase()) >= 0); });
     if (!items.length) return;
     html += '<div class="section"><h2>' + esc(c.name) + '</h2>';
     items.forEach(function (it) {
-      html += '<div class="item ' + (it.available ? '' : 'unavailable') + '" onclick="openItem(\'' + it.id + '\')">';
+      html += '<div class="item ' + (itemSoldOut(it) ? 'unavailable' : '') + '" onclick="openItem(\'' + it.id + '\')">';
       html += '<img src="' + it.img + '" alt="' + esc(it.name) + '" onerror="this.style.display=\'none\'">';
       html += '<div class="item-info"><h3>' + esc(it.name) + '</h3><p>' + esc(it.desc) + '</p>';
       (it.badges || []).forEach(function (b) { html += '<span class="badge">' + esc(b) + '</span>'; });
-      if (!it.available) html += '<span class="badge" style="background:#fee2e2;color:#991b1b">Esgotado</span>';
+      if (itemSoldOut(it)) html += '<span class="badge" style="background:#fee2e2;color:#991b1b">Esgotado</span>';
       html += '<div class="item-foot"><span class="price">' + money(it.price) + '</span>';
-      html += it.available ? '<button class="add-btn" onclick="event.stopPropagation();quickAdd(\'' + it.id + '\')">Adicionar</button>' : '<span style="font-size:12px;color:#94a3b8">Indisponível</span>';
+      html += !itemSoldOut(it) ? '<button class="add-btn" onclick="event.stopPropagation();quickAdd(\'' + it.id + '\')">Adicionar</button>' : '<span style="font-size:12px;color:#94a3b8">Esgotado</span>';
       html += '</div></div></div>';
     });
     html += '</div>';
   });
   html += '</div>';
+  html += '<div class="site-section" id="vantagens"><h2>💰 Por que ter o seu cardápio digital</h2>'
+    + '<ul class="adv-list">'
+    + '<li><span class="a-ico">💵</span><b>Pagamento único — sem mensalidade</b><span>Você paga uma vez só. O Anota Aí cobra todo mês; aqui não tem mensalidade nenhuma.</span></li>'
+    + '<li><span class="a-ico">🚫</span><b>Sem comissão por pedido</b><span>Cada pedido é 100% seu. No iFood, uma parte de cada venda fica com o aplicativo.</span></li>'
+    + '<li><span class="a-ico">💬</span><b>O pedido cai direto no seu WhatsApp</b><span>Sem aplicativo de terceiro no meio: o cliente pede no site e o pedido chega no seu WhatsApp.</span></li>'
+    + '<li><span class="a-ico">👥</span><b>O cliente é seu, não do aplicativo</b><span>Quem pede no seu site é seu cliente. Ninguém mostra o concorrente do lado do seu prato.</span></li>'
+    + '<li><span class="a-ico">⚙️</span><b>Você muda preço e prato quando quiser</b><span>No painel do restaurante você edita preço, pausa um item esgotado e cria prato novo, sem depender de ninguém.</span></li>'
+    + '<li><span class="a-ico">🤖</span><b>Atendente virtual no WhatsApp</b><span>O robô responde o cliente, manda o cardápio e recupera quem desistiu do pedido.</span></li>'
+    + '</ul></div>';
+  html += '<div class="site-section" id="como-funciona"><h2>⚙️ Como funciona pra você</h2>'
+    + '<p>Não é só "comprar e o site já é seu". Existe uma configuração completa — e <b>a gente faz tudo pra você</b>. Você não precisa entender nada de site.</p>'
+    + '<ol class="steps-list">'
+    + '<li><b>1. Você manda as informações da sua loja</b><span>Nome, logo, endereço, horários, o cardápio com pratos, preços e fotos, o número do WhatsApp, a chave Pix, os bairros que você atende e a taxa de entrega de cada um.</span></li>'
+    + '<li><b>2. A gente configura tudo pra você</b><span>Montamos o site completo com o SEU cardápio, as SUAS fotos e os SEUS preços. Se você já tem loja no iFood, a gente copia o cardápio de lá; se não tem, a gente cadastra tudo na mão. Ligamos o pedido no seu WhatsApp e na sua chave Pix, e configuramos horários, entrega, pagamento e o robô do WhatsApp.</span></li>'
+    + '<li><b>3. Você recebe o painel e manda na sua loja</b><span>Você ganha o painel do restaurante: muda preço na hora, pausa ou esgota um prato, cria item e categoria nova, reordena o cardápio, acompanha os pedidos no Kanban (Novo → Em preparo → Pronto → A caminho → Entregue), vê a cozinha, as mesas, os entregadores e os clientes — e o recuperador chama de volta quem abandonou o pedido ou sumiu.</span></li>'
+    + '</ol>'
+    + '<h3 style="font-size:15px;margin-top:16px">O que a gente precisa de você</h3>'
+    + '<ul class="check-list">'
+    + '<li>Nome da loja e logo (foto do logo)</li>'
+    + '<li>Endereço completo e telefone/WhatsApp</li>'
+    + '<li>Horários de funcionamento de cada dia</li>'
+    + '<li>Cardápio: pratos, descrições, preços e fotos de cada prato</li>'
+    + '<li>Chave Pix (é nela que o dinheiro do pedido cai — direto pra você)</li>'
+    + '<li>Bairros que você atende e a taxa de entrega de cada um</li>'
+    + '<li>Pedido mínimo e a partir de quanto a entrega é grátis (se tiver)</li>'
+    + '</ul>'
+    + '<div class="how-cta"><b>Depois da entrega, é seu.</b> O site fica no seu nome, com os seus dados, e você mesmo muda o que quiser no painel — sem mensalidade e sem pagar nada a mais pra gente.</div></div>';
   html += '<div class="site-section" id="sobre"><h2>🏠 Sobre o ' + esc(store.name) + '</h2><p>' + esc(store.about || '') + '</p>'
     + '<div class="info-line">📍 ' + esc(store.address) + '<br>📞 ' + esc(store.phone) + ' · 💬 <a href="https://wa.me/' + store.whatsapp + '" target="_blank" style="color:#e63946;font-weight:700">Chamar no WhatsApp</a><br>🕐 Seg a sex 11h–23h · Sáb 11h–23h59 · Dom 18h–23h</div></div>';
   html += '<div class="site-section" id="avaliacoes"><h2>⭐ O que os clientes dizem</h2>';
@@ -256,7 +319,7 @@ function setCat(c) { filterCat = c; render(); }
 
 /* ============ ITEM ============ */
 function openItem(id) {
-  var it = itemById(id); if (!it || !it.available) return;
+  var it = itemById(id); if (!it || itemSoldOut(it) || !itemVisible(it)) return;
   currentItem = it; currentQty = 1; currentAddons = {};
   var html = '<img class="hero" src="' + it.img + '" onerror="this.style.display=\'none\'">';
   html += '<div class="sheet-body"><h2>' + esc(it.name) + '</h2><p class="desc">' + esc(it.desc) + '</p>';

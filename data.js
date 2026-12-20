@@ -20,6 +20,14 @@
         rating: 4.8,
         reviews: 312,
         deliveryTime: '30–45 min',
+        deliveryTimeMin: 30, deliveryTimeMax: 45,
+        deliveryModes: { delivery: true, pickup: true, dineIn: false },
+        deliveryRadiusKm: 0, // 0 = entrega só por bairro; maior que 0 = raio em km
+        unavailablePeriods: [], // {title, desc, start: 'AAAA-MM-DD', end: 'AAAA-MM-DD'}
+        sounds: true, printOnNewOrder: false, robotEnabled: true,
+        primaryColor: '#e63946',
+        welcomeMsg: 'Olá! Seja bem-vindo(a)! Faça seu pedido por aqui 👇',
+        closedMsg: 'No momento estamos fechados. Volte no nosso horário de funcionamento!',
         minOrder: 15,
         freeDeliveryAbove: 50,
         paymentMethods: { pix: true, cardOnline: true, cardDelivery: true, cashDelivery: true, nupay: true, googlePay: true, applePay: true },
@@ -109,6 +117,9 @@
   function brl(v) { return 'R$ ' + Number(v).toFixed(2).replace('.', ','); }
   function isOpen(store) {
     var now = new Date();
+    var todayStr = now.toISOString().slice(0, 10);
+    var unav = (store.unavailablePeriods || []).find(function (p) { return todayStr >= p.start && todayStr <= p.end; });
+    if (unav) return { open: false, label: 'Fechado: ' + unav.title };
     var h = store.hours[now.getDay()];
     if (!h) return { open: false, label: 'Fechado hoje' };
     var t = now.getHours() * 60 + now.getMinutes();
