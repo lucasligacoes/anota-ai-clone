@@ -27,6 +27,7 @@
         sounds: true, printOnNewOrder: false, robotEnabled: true, voiceAnnounce: true,
         pixKey: '', pixKeyType: 'aleatoria', ifoodUrl: '', // chave Pix real da loja (o Pix do pedido é gerado com ela) + link do iFood (só referência — não há importação automática)
         primaryColor: '#e63946',
+        coverImg: 'x-tudo.webp',
         welcomeMsg: 'Olá! Seja bem-vindo(a)! Faça seu pedido por aqui 👇',
         closedMsg: 'No momento estamos fechados. Volte no nosso horário de funcionamento!',
         minOrder: 15,
